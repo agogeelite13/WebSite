@@ -813,6 +813,21 @@ document.addEventListener('DOMContentLoaded', async () => {
     ui.initReveal();
     ui.initSmoothScroll();
     ui.initActiveNav();
+    ui.initContactForm();
+
+    // Scroll suave al ancla de URL si existe (ej: index.html#contact)
+    if (window.location.hash) {
+        setTimeout(() => {
+            try {
+                const targetEl = document.querySelector(window.location.hash);
+                if (targetEl) {
+                    targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+            } catch (err) {
+                console.warn('Hash navigation error:', err);
+            }
+        }, 250);
+    }
     setupUploadUI();
     ui.initFAQ();
     ui.initTerminalLog();
