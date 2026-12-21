@@ -384,12 +384,14 @@ export const initSecretary = (api) => {
         if (authModal) authModal.classList.add('is-open');
         // Hide other forms inside the modal
         document.getElementById('loginFormWrap')?.classList.add('hidden');
-        els.modal.classList.add('hidden');
+        document.getElementById('registerFormWrap')?.classList.add('hidden');
+        els.modal?.classList.add('hidden');
         els.bonusModal?.classList.add('hidden');
         els.expModal?.classList.add('hidden');
+        els.editModal?.classList.add('hidden');
         
-        els.transferModal.classList.remove('hidden');
-        els.transferForm.reset();
+        els.transferModal?.classList.remove('hidden');
+        els.transferForm?.reset();
     });
 
     // Add Expense Button
@@ -453,10 +455,15 @@ export const initSecretary = (api) => {
 
     els.transferForm?.addEventListener('submit', async (e) => {
         e.preventDefault();
+        const amount = parseFloat(document.getElementById('transferAmount').value);
+        if (isNaN(amount) || amount <= 0) {
+            alert('Introduce una cantidad válida mayor que 0.');
+            return;
+        }
         const data = {
             direction: document.getElementById('transferDirection').value,
-            amount: parseFloat(document.getElementById('transferAmount').value),
-            note: document.getElementById('transferNote').value || null
+            amount,
+            note: document.getElementById('transferNote').value.trim() || null
         };
         try {
             const success = await api.saveFundTransfer(data);
@@ -464,8 +471,6 @@ export const initSecretary = (api) => {
                 document.getElementById('authModal')?.classList.remove('is-open');
                 renderSecretaryDashboard(api, els);
                 if (window.ui) window.ui.showToast('Transferencia Completada', 'Los fondos han sido movidos.', 'success');
-            } else {
-                alert('Error al guardar: La base de datos rechazó la transferencia.');
             }
         } catch (err) {
             console.error('Fatal Transfer Error:', err);
@@ -477,9 +482,13 @@ export const initSecretary = (api) => {
     els.addBonoBtn?.addEventListener('click', () => {
         const authModal = document.getElementById('authModal');
         if (authModal) authModal.classList.add('is-open');
+        document.getElementById('loginFormWrap')?.classList.add('hidden');
+        document.getElementById('registerFormWrap')?.classList.add('hidden');
         els.bonusModal?.classList.remove('hidden');
-        els.modal.classList.add('hidden');
-        els.expModal.classList.add('hidden');
+        els.modal?.classList.add('hidden');
+        els.expModal?.classList.add('hidden');
+        els.editModal?.classList.add('hidden');
+        els.transferModal?.classList.add('hidden');
         els.bonusForm?.reset();
     });
 
@@ -636,10 +645,13 @@ export const initSecretary = (api) => {
 
         const authModal = document.getElementById('authModal');
         if (authModal) authModal.classList.add('is-open');
+        document.getElementById('loginFormWrap')?.classList.add('hidden');
+        document.getElementById('registerFormWrap')?.classList.add('hidden');
         els.editModal.classList.remove('hidden');
         els.modal.classList.add('hidden');
         els.expModal.classList.add('hidden');
         els.bonusModal.classList.add('hidden');
+        els.transferModal?.classList.add('hidden');
 
         document.getElementById('editModalTitle').textContent = 'EDITAR GASTO';
         document.getElementById('editItemId').value = id;
@@ -677,10 +689,13 @@ export const initSecretary = (api) => {
 
         const authModal = document.getElementById('authModal');
         if (authModal) authModal.classList.add('is-open');
+        document.getElementById('loginFormWrap')?.classList.add('hidden');
+        document.getElementById('registerFormWrap')?.classList.add('hidden');
         els.editModal.classList.remove('hidden');
         els.modal.classList.add('hidden');
         els.expModal.classList.add('hidden');
         els.bonusModal.classList.add('hidden');
+        els.transferModal?.classList.add('hidden');
 
         document.getElementById('editModalTitle').textContent = 'EDITAR BONO';
         document.getElementById('editItemId').value = id;

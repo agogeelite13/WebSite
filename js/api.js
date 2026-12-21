@@ -77,14 +77,22 @@ export const api = {
     },
     // --- FUND TRANSFERS ---
     async getFundTransfers() {
-        const { data } = await supabase.from('fund_transfers').select('*').order('created_at', { ascending: false });
+        const { data, error } = await supabase.from('fund_transfers').select('*').order('created_at', { ascending: false });
+        if (error) {
+            console.warn('Supabase getFundTransfers Warning:', error.message);
+            return [];
+        }
         return data || [];
     },
     async saveFundTransfer(transfer) {
         const { error } = await supabase.from('fund_transfers').insert(transfer);
         if (error) {
             console.error('Supabase saveFundTransfer Error:', error);
-            alert('Error al guardar transferencia: ' + error.message);
+            if (error.code === 'PGRST205' || (error.message && error.message.includes('fund_transfers'))) {
+                alert('Falta crear la tabla "fund_transfers" en Supabase. Ejecuta el script scratch/create_fund_transfers.sql en el SQL Editor de Supabase.');
+            } else {
+                alert('Error al guardar transferencia: ' + error.message);
+            }
         }
         return !error;
     },
