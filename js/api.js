@@ -148,7 +148,11 @@ export const api = {
         }
     },
     async getUsers() {
-        const { data } = await supabase.from('users').select('*');
+        const { data: sessionData } = await supabase.auth.getSession();
+        const cols = sessionData?.session
+            ? '*'
+            : 'id, name, callsign, specialty, gear, exp, social_level, clan, faction, role, avatar, created_at';
+        const { data } = await supabase.from('users').select(cols);
         return data || [];
     },
     async saveProfile(profile) {
@@ -157,9 +161,24 @@ export const api = {
         return !error;
     },
     async getEnrollments() {
-        const { data } = await supabase.from('enrollments').select('*');
+        const { data: sessionData } = await supabase.auth.getSession();
+        let rows = [];
+        if (sessionData?.session) {
+            const { data } = await supabase.from('enrollments').select('*');
+            rows = data || [];
+        } else {
+            const { data, error } = await supabase.rpc('get_public_enrollments');
+            if (!error && data) {
+                rows = data;
+            } else {
+                const { data: fallback } = await supabase
+                    .from('enrollments')
+                    .select('id, sun_key, user_id, gear, is_guest, guest_name, created_at');
+                rows = fallback || [];
+            }
+        }
         const transformed = {};
-        data?.forEach(e => {
+        rows.forEach(e => {
             if (!transformed[e.sun_key]) transformed[e.sun_key] = [];
             transformed[e.sun_key].push(e);
         });
@@ -241,6 +260,15 @@ export const api = {
             .upsert(mission, { onConflict: 'sun_key' });
 
         if (error) console.error('Supabase saveMission Error:', error.message, error.details, error.hint);
+        return !error;
+    },
+    async setMissionStatus(sunKey, status) {
+        if (!['active', 'cancelled', 'archived'].includes(status)) return false;
+        const { error } = await supabase
+            .from('missions')
+            .update({ status })
+            .eq('sun_key', sunKey);
+        if (error) console.error('Supabase setMissionStatus Error:', error.message);
         return !error;
     },
     async uploadMissionMap(file, sunKey) {

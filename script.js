@@ -562,7 +562,7 @@ const renderActiveMission = async () => {
     // Fetch user profiles for roles if not in enrollment
     const profiles = await api.getUsers();
     enrolled.forEach(e => {
-        const p = profiles.find(pr => pr.email === e.user_email);
+        const p = profiles.find(pr => (e.user_id && pr.id === e.user_id) || (e.user_email && pr.email === e.user_email));
         const role = p?.specialty || 'assault';
         if (roleStats[role] !== undefined) roleStats[role]++;
     });
@@ -770,7 +770,7 @@ const showMissionDetails = async (dateKey) => {
                         ${usersEnrolled.length > 0 ? 
                             usersEnrolled.map(e => `
                                 <li style="font-size:0.8rem; color:var(--white); display:flex; justify-content:space-between; align-items:center;">
-                                    <span><i class="fas fa-user-shield" style="color:var(--bronze); margin-right:8px;"></i> ${e.user_email.split('@')[0].toUpperCase()}</span>
+                                    <span><i class="fas fa-user-shield" style="color:var(--bronze); margin-right:8px;"></i> ${(e.callsign || e.guest_name || (e.user_email ? e.user_email.split('@')[0] : 'OPERADOR')).toUpperCase()}</span>
                                     <span style="font-size:0.6rem; opacity:0.6;">${e.gear === 'rent' ? 'ALQUILER' : 'PROPIO'}</span>
                                 </li>
                             `).join('') : 
