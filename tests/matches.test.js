@@ -173,3 +173,11 @@ test('regression: script.js no longer mutates userProfile.exp client-side on enr
     assert.equal(src.includes('api.enrollInMatchV2('), true);
     assert.equal(src.includes('api.checkInUserByQrV2('), true);
 });
+
+test('regression: operaciones.html init guards missing initMissionVoting and profile passes sunKey to getVotes', async () => {
+    const fs = await import('node:fs');
+    const scriptSrc = fs.readFileSync(new URL('../script.js', import.meta.url), 'utf8');
+    const profileSrc = fs.readFileSync(new URL('../js/profile.js', import.meta.url), 'utf8');
+    assert.equal(scriptSrc.includes("typeof profile.initMissionVoting === 'function'"), true);
+    assert.equal(profileSrc.includes('api.getVotes(nextSunday)'), true);
+});

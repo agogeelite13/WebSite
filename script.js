@@ -892,7 +892,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     const sunKey = getNextSundayKey();
     
     if (path.includes('operaciones.html')) {
-        profile.initMissionVoting();
+        if (typeof profile.initMissionVoting === 'function') {
+            profile.initMissionVoting();
+        }
         ui.initTacticalMap();
     } else if (path.includes('admin.html')) {
         // Admin globals & logic already handled by setupAuthUI calling admin.update...

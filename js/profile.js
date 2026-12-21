@@ -296,8 +296,8 @@ export const renderWeeklyChallenges = async (api, userProfile, userLogs = []) =>
     const isEnrolled = enrollments[nextSunday]?.some(e => e.user_id === userProfile.id);
 
     // 2. Check Voting Challenge
-    const votes = await api.getVotes();
-    const hasVoted = votes[nextSunday]?.some(v => v.user_id === userProfile.id);
+    const votes = await api.getVotes(nextSunday);
+    const hasVoted = Boolean(votes && ((userProfile.email && votes[userProfile.email]) || votes[userProfile.id]));
 
     // 3. Check Community Challenge (Upload or Respect in last 7 days)
     const photos = await api.getCommunityPhotos();
