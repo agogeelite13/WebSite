@@ -165,3 +165,11 @@ test('guests never receive XP on enroll, confirm, or check-in', () => {
     const a = h.checkIn(e.registration_id);
     assert.equal(a.xp_granted, 0);
 });
+
+test('regression: script.js no longer mutates userProfile.exp client-side on enroll', async () => {
+    const fs = await import('node:fs');
+    const src = fs.readFileSync(new URL('../script.js', import.meta.url), 'utf8');
+    assert.equal(/userProfile\.exp\s*=\s*\(userProfile\.exp/.test(src), false);
+    assert.equal(src.includes('api.enrollInMatchV2('), true);
+    assert.equal(src.includes('api.checkInUserByQrV2('), true);
+});

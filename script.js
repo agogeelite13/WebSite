@@ -374,10 +374,35 @@ const setupAuthUI = () => {
         const selectedRole = roleSelect?.value || 'assault';
         const sunKey = getNextSundayKey();
         try {
+            const matchesV2 = api.getActiveMatchesV2 ? await api.getActiveMatchesV2() : [];
+            const activeMatch = matchesV2.find(m => m.legacy_sun_key === sunKey || m.match_date === sunKey);
+
+            if (activeMatch && api.enrollInMatchV2) {
+                const { data, error } = await api.enrollInMatchV2(activeMatch.id, userProfile.gear || 'own');
+                if (error) {
+                    ui.showToast('Error', error.message || 'No se pudo procesar la inscripción.', 'error');
+                    return;
+                }
+                userProfile.specialty = selectedRole;
+                await api.saveProfile(userProfile);
+                refreshData();
+
+                if (data?.already_enrolled) {
+                    ui.showToast('Ya inscrito', `Ya estás registrado en esta partida (${data.status}, 0 XP extra).`, 'info');
+                } else if (data?.status === 'waitlist') {
+                    ui.showToast('Lista de Espera', `Partida completa. Posición en lista de espera: #${data.waitlist_position || '-'} (0 XP hasta promoción).`, 'warning');
+                } else {
+                    const xp = Number(data?.xp_granted || 0);
+                    const xpMsg = xp > 0 ? ` (+${xp} XP)` : '';
+                    ui.showToast('Inscripción Confirmada', `Te vemos en el campo, operador${xpMsg}.`, 'success');
+                }
+                return;
+            }
+
+            // Fallback temporal solo si aún no existe partida V2 en `matches` para este domingo
             const success = await api.enroll(sunKey, currentUser.id, userProfile.email, userProfile.gear || 'own');
             if (success) {
-                // Update profile with the role played this time
-                userProfile.exp = (userProfile.exp || 0) + 1;
+                // Sin mutación de userProfile.exp en cliente: la XP la gestiona exclusivamente el servidor (xp_ledger)
                 userProfile.specialty = selectedRole;
                 await api.saveProfile(userProfile);
                 refreshData();
