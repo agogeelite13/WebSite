@@ -1,5 +1,5 @@
 const supabaseUrl = 'https://vekyfzeiijhgjazwkdlk.supabase.co';
-const adminKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZla3lmemVpaWpoZ2phendrZGxrIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3MjUwODEwNCwiZXhwIjoyMDg4MDg0MTA0fQ.VQpeQjKc9NLT8n9zxqN_u2PZzAgU9jz6-85xIYMQ2dU';
+const adminKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 
 const data = [
   {"date": "2025-10-25", "type": "grupo", "name": "Sesión 10:00-13:30 (J1, J2, J3, J4)", "players": 4, "total_price": 60.00, "price_per_pax": 15.00},

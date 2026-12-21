@@ -102,8 +102,8 @@ const updateUI = async () => {
         if (path.includes('perfil.html')) {
             window._api_instance = api;
             
-            // Get user's real attendance history
-            const allLogs = await api.getAttendanceLogs();
+            // Get user's real attendance history (via public non-financial RPC)
+            const allLogs = await api.getPublicPlayerAttendance();
             const userCallsign = userProfile.callsign ? userProfile.callsign.toLowerCase() : '';
             const userRealName = userProfile.name ? userProfile.name.toLowerCase() : '';
             const userLogs = allLogs.filter(log => {

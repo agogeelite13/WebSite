@@ -469,7 +469,7 @@ export const renderOperatorLeaderboard = async (api, allUsers) => {
         return;
     }
 
-    const logs = await api.getAttendanceLogs();
+    const logs = await api.getPublicPlayerAttendance();
 
     // Filtro estricto: excluir transacciones financieras, inyecciones de ingresos y bonos
     const isValidPlayerLog = (log) => {
@@ -532,7 +532,7 @@ export const renderClanLeaderboard = async (api, allUsers) => {
     const tbody = document.getElementById('clanLeaderboardBody');
     if (!tbody) return;
 
-    const logs = await api.getAttendanceLogs();
+    const logs = await api.getPublicPlayerAttendance();
     const clans = await api.getClans ? await api.getClans() : [];
     if (!clans || clans.length === 0) {
         tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:var(--text-muted); padding:15px;">No hay clanes registrados.</td></tr>';
