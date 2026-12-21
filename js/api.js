@@ -131,7 +131,54 @@ export const api = {
         const { error } = await supabase.from('group_bonuses').delete().eq('id', bonusId);
         return !error;
     },
-    // --- NEW ARCHITECTURE RPC WRAPPERS ---
+    // --- NEW ARCHITECTURE READ & RPC WRAPPERS (V2) ---
+    async getAccountMovementsV2() {
+        const { data, error } = await supabase
+            .from('account_movements')
+            .select('*')
+            .order('movement_date', { ascending: false })
+            .order('created_at', { ascending: false });
+        if (error) {
+            console.warn('Supabase getAccountMovementsV2:', error.message);
+            return [];
+        }
+        return data || [];
+    },
+    async getExpensesV2() {
+        const { data, error } = await supabase
+            .from('expenses')
+            .select('*, expense_items(*)')
+            .order('expense_date', { ascending: false })
+            .order('created_at', { ascending: false });
+        if (error) {
+            console.warn('Supabase getExpensesV2:', error.message);
+            return [];
+        }
+        return data || [];
+    },
+    async getBonusesV2() {
+        const { data, error } = await supabase
+            .from('bonuses')
+            .select('*')
+            .order('created_at', { ascending: false });
+        if (error) {
+            console.warn('Supabase getBonusesV2:', error.message);
+            return [];
+        }
+        return data || [];
+    },
+    async getBonusMovementsV2(bonusId) {
+        const { data, error } = await supabase
+            .from('bonus_movements')
+            .select('*')
+            .eq('bonus_id', bonusId)
+            .order('created_at', { ascending: false });
+        if (error) {
+            console.warn('Supabase getBonusMovementsV2:', error.message);
+            return [];
+        }
+        return data || [];
+    },
     async createAccountTransferV2(fromAccount, toAccount, amount, note = null, date = undefined) {
         const { data, error } = await supabase.rpc('create_account_transfer', {
             p_from_account: fromAccount,

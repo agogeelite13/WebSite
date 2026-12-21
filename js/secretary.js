@@ -4,20 +4,18 @@
  * v2 - Bono fix + Cartera/Banco separation
  */
 
-import { escapeHTML, downloadCSV } from './utils.js';
+import { escapeHTML, downloadCSV, createIdempotencyKey } from './utils.js';
 
 let activeBonosData = [];
-let cachedAttendanceLogs = [];
-let cachedExpenseLogs = [];
+let cachedIncomeMovements = [];
+let cachedExpenseRows = [];
 
-// Saldos iniciales configurables (compatibilidad hasta activar backfill de account_movements)
-const getInitialBalance = (key, fallback) => {
-    const raw = localStorage.getItem(key);
-    const parsed = raw !== null ? Number(raw) : NaN;
-    return Number.isFinite(parsed) ? parsed : fallback;
+const toAccountCode = (val) => (val === 'banco' || val === 'bank' ? 'bank' : 'cash');
+const accountLabel = (code) => {
+    if (code === 'bank') return '<i class="fas fa-university" title="Banco"></i>';
+    if (code === 'cash') return '<i class="fas fa-money-bill-wave" title="Efectivo"></i>';
+    return '<span style="font-size:0.6rem; opacity:0.6;" title="Histórico previo al corte">HIST</span>';
 };
-const INITIAL_BALANCE_EFECTIVO = getInitialBalance('agoge_opening_cash', 856.25);
-const INITIAL_BALANCE_BANCO = getInitialBalance('agoge_opening_bank', 657.81);
 
 export const initSecretary = (api) => {
     if (window._secretaryInitialized) return;
@@ -127,7 +125,7 @@ export const initSecretary = (api) => {
                 </select>
                 <select class="form-input row-bonus hidden" style="flex: 2; font-size: 0.7rem; height: 35px; padding: 0 5px;">
                     <option value="">-- Bono --</option>
-                    ${activeBonosData.map(b => `<option value="${b.id}" data-name="${b.group_name}" data-price="${b.price_per_session}" data-total="${b.total_sessions}" data-used="${b.sessions_used}" data-players="${b.players || 1}">${b.group_name} (${b.total_sessions - b.sessions_used} restantes - ${b.players || 1} pax)</option>`).join('')}
+                    ${activeBonosData.map(b => `<option value="${escapeHTML(b.id)}" data-name="${escapeHTML(b.label)}" data-price="${b.price_per_session}" data-total="${b.total_sessions}" data-used="${b.sessions_used}" data-players="${b.players || 1}">${escapeHTML(b.label)} (${b.total_sessions - b.sessions_used} restantes - ${b.players || 1} pax)</option>`).join('')}
                 </select>
                 <input type="text" class="form-input row-name" placeholder="Nombre" style="flex: 2; font-size: 0.7rem; height: 35px;">
                 <button type="button" class="btn btn--outline remove-row-btn" style="padding: 0 10px; border-color: rgba(229,57,53,0.3); color: var(--red); height: 35px;">&times;</button>
@@ -298,23 +296,23 @@ export const initSecretary = (api) => {
 
     document.getElementById('addExpRowBtn')?.addEventListener('click', () => addExpenseRow());
 
-    // Exportación CSV bajo demanda (sustituye Google Sheets no-cors)
+    // Exportación CSV bajo demanda desde el libro inmutable (account_movements / expenses)
     document.getElementById('exportAttendanceCSVBtn')?.addEventListener('click', () => {
-        if (cachedAttendanceLogs.length === 0) return alert('No hay registros de ingresos para exportar.');
-        const headers = ['Fecha', 'Tipo', 'Concepto', 'Jugadores', 'Total (EUR)', 'Precio/Pax', 'Metodo Pago'];
-        const rows = cachedAttendanceLogs.map(l => [
-            l.date || '', l.type || '', l.name || '', l.players || 0,
-            Number(l.total_price || 0).toFixed(2), Number(l.price_per_pax || 0).toFixed(2), l.payment_method || ''
+        if (cachedIncomeMovements.length === 0) return alert('No hay registros de ingresos para exportar.');
+        const headers = ['Fecha', 'Origen', 'Concepto', 'Importe (EUR)', 'Cuenta'];
+        const rows = cachedIncomeMovements.map(m => [
+            m.movement_date || '', m.source_type || m.movement_type || '', m.note || '',
+            Number(m.amount || 0).toFixed(2), m.account_code || ''
         ]);
         downloadCSV(`agoge_ingresos_${new Date().toISOString().split('T')[0]}.csv`, headers, rows);
     });
 
     document.getElementById('exportExpensesCSVBtn')?.addEventListener('click', () => {
-        if (cachedExpenseLogs.length === 0) return alert('No hay gastos para exportar.');
-        const headers = ['Fecha', 'Categoria', 'Concepto', 'Importe (EUR)', 'Metodo Pago'];
-        const rows = cachedExpenseLogs.map(e => [
+        if (cachedExpenseRows.length === 0) return alert('No hay gastos para exportar.');
+        const headers = ['Fecha', 'Categoria', 'Concepto', 'Importe (EUR)', 'Cuenta'];
+        const rows = cachedExpenseRows.map(e => [
             e.date || '', e.category || '', e.concept || '',
-            Number(e.amount || 0).toFixed(2), e.payment_method || ''
+            Number(e.amount || 0).toFixed(2), e.account_code || ''
         ]);
         downloadCSV(`agoge_gastos_${new Date().toISOString().split('T')[0]}.csv`, headers, rows);
     });
@@ -363,47 +361,57 @@ export const initSecretary = (api) => {
         const rows = document.querySelectorAll('.session-row');
         if (rows.length === 0) return alert('Añade al menos una fila.');
 
+        const submitBtn = els.form.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.disabled = true;
+
         let successCount = 0;
-        for (const row of rows) {
-            const type = row.querySelector('.row-type').value;
-            let name = row.querySelector('.row-name').value;
-            const pax = parseInt(row.querySelector('.row-pax').value) || 0;
-            const price = parseFloat(row.querySelector('.row-price').value) || 0;
-            const payment = row.querySelector('.row-payment').value;
+        const errors = [];
+        try {
+            for (const row of rows) {
+                const type = row.querySelector('.row-type').value;
+                const name = row.querySelector('.row-name').value.trim();
+                const pax = parseInt(row.querySelector('.row-pax').value) || 0;
+                const price = parseFloat(row.querySelector('.row-price').value) || 0;
+                const accountCode = toAccountCode(row.querySelector('.row-payment').value);
 
-            if (type === 'bono') {
-                const bonusSelect = row.querySelector('.row-bonus');
-                const opt = bonusSelect.options[bonusSelect.selectedIndex];
-                if (!opt.value) continue;
-                const bonusId = opt.value;
-                const maxSess = parseInt(opt.getAttribute('data-total'));
-                const currentSess = parseInt(opt.getAttribute('data-used')) + 1;
-                name = `${opt.getAttribute('data-name')} [BONO ${currentSess}/${maxSess}]`;
-                
-                await api.updateGroupBonus(bonusId, { 
-                    sessions_used: currentSess, 
-                    is_active: currentSess < maxSess 
-                });
+                if (type === 'bono') {
+                    const bonusSelect = row.querySelector('.row-bonus');
+                    const opt = bonusSelect.options[bonusSelect.selectedIndex];
+                    if (!opt.value) continue;
+                    const note = `${opt.getAttribute('data-name')} [BONO]`;
+                    const { error } = await api.consumeBonusSessionV2(opt.value, null, accountCode, note);
+                    if (error) errors.push(error.message);
+                    else successCount++;
+                } else {
+                    if (price <= 0) {
+                        errors.push(`Importe inválido en "${name || type}" (debe ser > 0 €).`);
+                        continue;
+                    }
+                    const note = name ? `${name} (${pax} pax)` : `${type} (${pax} pax)`;
+                    const sourceType = type === 'inyeccion' ? 'manual_income' : 'match_income';
+                    const { error } = await api.recordIncomeMovementV2({
+                        accountCode,
+                        amount: price,
+                        date,
+                        sourceType,
+                        note,
+                        idempotencyKey: createIdempotencyKey('inc')
+                    });
+                    if (error) errors.push(error.message);
+                    else successCount++;
+                }
             }
-
-            // Bonos: el precio por sesión se cuenta como ingreso al aplicar
-            const logData = { 
-                date, 
-                type: type, 
-                name, 
-                players: pax, 
-                total_price: price, 
-                price_per_pax: pax > 0 ? (price / pax) : 0,
-                payment_method: payment
-            };
-            if (await api.saveAttendanceLog(logData)) {
-                successCount++;
-            }
+        } finally {
+            if (submitBtn) submitBtn.disabled = false;
         }
 
+        if (errors.length > 0) {
+            alert('Algunas operaciones fallaron:\n' + errors.join('\n'));
+        }
         if (successCount > 0) {
             document.getElementById('authModal')?.classList.remove('is-open');
             renderSecretaryDashboard(api, els);
+            if (window.ui) window.ui.showToast('Registrado', `${successCount} movimiento(s) guardados en el libro.`, 'success');
         }
     });
 
@@ -448,36 +456,52 @@ export const initSecretary = (api) => {
         const rows = document.querySelectorAll('.expense-row');
         if (rows.length === 0) return alert('Añade al menos una fila de gasto.');
 
-        let successCount = 0;
+        const submitBtn = els.expForm.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.disabled = true;
+
+        // Agrupar líneas por cuenta (cash / bank) para enviar 1 gasto atómico por cuenta
+        const byAccount = { cash: [], bank: [] };
         for (const row of rows) {
-            const q = parseFloat(row.querySelector('.row-qty').value) || 0;
-            const p = parseFloat(row.querySelector('.row-price').value) || 0;
-            const data = {
-                date: date,
-                concept: row.querySelector('.row-concept').value,
-                category: row.querySelector('.row-category').value,
-                amount: q * p,
-                payment_method: row.querySelector('.row-payment').value
-            };
-
-            if (data.concept.trim() === '') continue;
-
-            try {
-                const success = await api.saveExpenseLog(data);
-                if (success) {
-                    successCount++;
-                }
-            } catch (err) {
-                console.error('Expense Save Error:', err);
-            }
+            const concept = row.querySelector('.row-concept').value.trim();
+            if (!concept) continue;
+            const quantity = parseFloat(row.querySelector('.row-qty').value) || 0;
+            const unit_price = parseFloat(row.querySelector('.row-price').value) || 0;
+            const category = row.querySelector('.row-category').value || 'otros';
+            const accountCode = toAccountCode(row.querySelector('.row-payment').value);
+            if (quantity <= 0 || unit_price < 0) continue;
+            byAccount[accountCode].push({ concept, category, quantity, unit_price });
         }
 
+        let successCount = 0;
+        const errors = [];
+        try {
+            for (const accountCode of ['cash', 'bank']) {
+                const items = byAccount[accountCode];
+                if (items.length === 0) continue;
+                const note = items.length === 1 ? items[0].concept : `${items[0].concept} (+${items.length - 1} más)`;
+                const { error } = await api.recordExpenseWithItemsV2({
+                    accountCode,
+                    date,
+                    items,
+                    note,
+                    idempotencyKey: createIdempotencyKey('exp')
+                });
+                if (error) errors.push(error.message);
+                else successCount += items.length;
+            }
+        } finally {
+            if (submitBtn) submitBtn.disabled = false;
+        }
+
+        if (errors.length > 0) {
+            alert('Error al guardar gastos:\n' + errors.join('\n'));
+        }
         if (successCount > 0) {
             document.getElementById('authModal')?.classList.remove('is-open');
             renderSecretaryDashboard(api, els);
-            if (window.ui) window.ui.showToast('Gastos Guardados', `${successCount} registros procesados.`, 'success');
-        } else {
-            alert('No se pudo guardar ningún gasto. Revisa que el concepto no esté vacío.');
+            if (window.ui) window.ui.showToast('Gastos Guardados', `${successCount} línea(s) registradas de forma atómica.`, 'success');
+        } else if (errors.length === 0) {
+            alert('No se pudo guardar ningún gasto. Revisa concepto, cantidad y precio.');
         }
     });
 
@@ -488,21 +512,27 @@ export const initSecretary = (api) => {
             alert('Introduce una cantidad válida mayor que 0.');
             return;
         }
-        const data = {
-            direction: document.getElementById('transferDirection').value,
-            amount,
-            note: document.getElementById('transferNote').value.trim() || null
-        };
+        const direction = document.getElementById('transferDirection').value;
+        const fromAccount = direction === 'banco_to_efectivo' ? 'bank' : 'cash';
+        const toAccount = direction === 'banco_to_efectivo' ? 'cash' : 'bank';
+        const note = document.getElementById('transferNote').value.trim() || null;
+
+        const submitBtn = els.transferForm.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.disabled = true;
         try {
-            const success = await api.saveFundTransfer(data);
-            if (success) {
-                document.getElementById('authModal')?.classList.remove('is-open');
-                renderSecretaryDashboard(api, els);
-                if (window.ui) window.ui.showToast('Transferencia Completada', 'Los fondos han sido movidos.', 'success');
+            const { error } = await api.createAccountTransferV2(fromAccount, toAccount, amount, note);
+            if (error) {
+                alert('Error al transferir fondos: ' + error.message);
+                return;
             }
+            document.getElementById('authModal')?.classList.remove('is-open');
+            renderSecretaryDashboard(api, els);
+            if (window.ui) window.ui.showToast('Transferencia Completada', 'Par atómico registrado en el libro.', 'success');
         } catch (err) {
             console.error('Fatal Transfer Error:', err);
             alert('Error Crítico: ' + err.message);
+        } finally {
+            if (submitBtn) submitBtn.disabled = false;
         }
     });
 
@@ -522,22 +552,32 @@ export const initSecretary = (api) => {
 
     els.bonusForm?.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const sess = parseInt(document.getElementById('bonusSessions').value);
-        const price = parseFloat(document.getElementById('bonusPrice').value);
+        const totalSessions = parseInt(document.getElementById('bonusSessions').value);
+        const priceTotal = parseFloat(document.getElementById('bonusPrice').value);
         const players = parseInt(document.getElementById('bonusPlayers')?.value) || 1;
-        const groupName = document.getElementById('bonusName').value;
-        const data = {
-            group_name: groupName,
-            total_sessions: sess,
-            sessions_used: 0,
-            price_total: price,
-            price_per_session: (price / sess),
-            players: players,
-            is_active: true
-        };
-        if (await api.saveGroupBonus(data)) {
+        const label = document.getElementById('bonusName').value.trim();
+        const accountCode = 'bank';
+
+        if (!label || !totalSessions || totalSessions <= 0 || isNaN(priceTotal) || priceTotal < 0) {
+            alert('Revisa el nombre, las sesiones y el precio total del bono.');
+            return;
+        }
+
+        const submitBtn = els.bonusForm.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.disabled = true;
+        try {
+            const { error } = await api.createBonusPurchaseV2({
+                label, totalSessions, players, priceTotal, accountCode
+            });
+            if (error) {
+                alert('Error al crear el bono: ' + error.message);
+                return;
+            }
             document.getElementById('authModal')?.classList.remove('is-open');
             renderSecretaryDashboard(api, els);
+            if (window.ui) window.ui.showToast('Bono Creado', 'Registrado sin caducidad (reconocimiento al consumo).', 'success');
+        } finally {
+            if (submitBtn) submitBtn.disabled = false;
         }
     });
 
@@ -591,42 +631,33 @@ export const initSecretary = (api) => {
         document.getElementById('authModal')?.classList.remove('is-open');
     });
 
-    // Global Deletes
-    window.adminDeleteAttendance = async (id) => {
-        if (!confirm('¿Eliminar este registro de asistencia?')) return;
-        
-        // Check if this attendance was a bono session
-        const logs = await api.getAttendanceLogs();
-        const logToDelete = logs.find(l => l.id === id);
-        
-        if (logToDelete && logToDelete.name && logToDelete.name.includes('[BONO')) {
-            // Extract group name (everything before " [BONO")
-            const groupName = logToDelete.name.split(' [BONO')[0].trim();
-            
-            // Find matching bonus
-            const bonos = await api.getGroupBonuses();
-            const matchingBono = bonos.find(b => b.group_name === groupName);
-            
-            if (matchingBono && matchingBono.sessions_used > 0) {
-                const newUsed = matchingBono.sessions_used - 1;
-                await api.updateGroupBonus(matchingBono.id, {
-                    sessions_used: newUsed,
-                    is_active: true // Reactivar si estaba agotado
-                });
-            }
+    // Global Voids (append-only: anulación por contra-asiento, nunca borrado físico)
+    window.adminVoidMovement = async (id) => {
+        const reason = prompt('Motivo de la anulación (quedará registrado en auditoría):');
+        if (!reason || !reason.trim()) return;
+        const { error } = await api.voidAccountMovementV2(id, reason.trim());
+        if (error) {
+            alert('Error al anular movimiento: ' + error.message);
+            return;
         }
-        
-        if (await api.deleteAttendanceLog(id)) renderSecretaryDashboard(api, els);
+        if (window.ui) window.ui.showToast('Movimiento Anulado', 'Contra-asiento registrado en el libro.', 'success');
+        renderSecretaryDashboard(api, els);
     };
-    window.adminDeleteExpense = async (id) => {
-        if (confirm('¿Eliminar este gasto?')) {
-            if (await api.deleteExpenseLog(id)) renderSecretaryDashboard(api, els);
+    window.adminConsumeBonus = async (bonusId, label) => {
+        if (!confirm(`¿Consumir 1 sesión del bono "${label}"?`)) return;
+        const { error } = await api.consumeBonusSessionV2(bonusId, null, 'bank', `${label} [BONO]`);
+        if (error) {
+            alert('Error al consumir bono: ' + error.message);
+            return;
         }
+        if (window.ui) window.ui.showToast('Sesión Consumida', 'Reconocimiento contable aplicado.', 'success');
+        renderSecretaryDashboard(api, els);
     };
-    window.adminDeleteBonus = async (id) => {
-        if (confirm('¿Eliminar este bono?')) {
-            if (await api.deleteGroupBonus(id)) renderSecretaryDashboard(api, els);
-        }
+    window.adminShowBonusHistory = async (bonusId, label) => {
+        const movs = await api.getBonusMovementsV2(bonusId);
+        if (!movs.length) return alert(`El bono "${label}" aún no tiene movimientos.`);
+        const lines = movs.map(m => `${(m.created_at || '').slice(0, 10)} | ${m.kind.toUpperCase()} | ${m.delta_sessions >= 0 ? '+' : ''}${m.delta_sessions} ses. | ${Number(m.recognized_amount || 0).toFixed(2)} € | ${m.note || ''}`);
+        alert(`HISTORIAL DE BONO: ${label}\n\n` + lines.join('\n'));
     };
 
     // Global Edits
@@ -748,123 +779,85 @@ export const initSecretary = (api) => {
 };
 
 export const renderSecretaryDashboard = async (api, els) => {
-    const logs = await api.getAttendanceLogs();
-    const expenses = await api.getExpenseLogs();
-    const bonos = await api.getGroupBonuses ? await api.getGroupBonuses() : [];
-    activeBonosData = bonos.filter(b => b.is_active);
-    cachedAttendanceLogs = logs || [];
-    cachedExpenseLogs = expenses || [];
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth();
+    const todayStr = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
-    if (!logs || !expenses) return;
+    const [movements, expensesV2, bonosV2, summaryV2] = await Promise.all([
+        api.getAccountMovementsV2 ? api.getAccountMovementsV2() : [],
+        api.getExpensesV2 ? api.getExpensesV2() : [],
+        api.getBonusesV2 ? api.getBonusesV2() : [],
+        api.getFinancialSummaryV2 ? api.getFinancialSummaryV2(currentYear, currentMonth + 1) : null
+    ]);
 
-    // Filters for attendance logs table
+    activeBonosData = (bonosV2 || []).filter(b => b.status === 'active' && b.sessions_used < b.total_sessions);
+
+    // Track reversed movement IDs so UI clearly marks voided rows
+    const reversedIds = new Set(
+        (movements || []).filter(m => m.reverses_movement_id).map(m => m.reverses_movement_id)
+    );
+
+    const incomeMovs = (movements || []).filter(m => m.movement_type === 'income' || m.movement_type === 'income_reversal' || m.movement_type === 'refund');
+    cachedIncomeMovements = incomeMovs;
+
+    // Flatten expense rows for CSV export & display
+    const expenseMovsById = new Map();
+    (movements || []).filter(m => m.movement_type === 'expense' && m.source_id).forEach(m => {
+        expenseMovsById.set(m.source_id, m);
+    });
+    cachedExpenseRows = (expensesV2 || []).map(e => {
+        const firstItem = Array.isArray(e.expense_items) && e.expense_items[0] ? e.expense_items[0] : null;
+        return {
+            date: e.expense_date || '',
+            category: firstItem?.category || 'otros',
+            concept: e.note || firstItem?.concept || 'Gasto',
+            amount: Number(e.total_amount || 0),
+            account_code: e.account_code
+        };
+    });
+
+    // Filters (in-memory, zero extra DB requests)
     const searchTerm = els.search ? els.search.value.toLowerCase().trim() : '';
     const filterDate = els.filterDate ? els.filterDate.value : '';
     const filterType = els.filterType ? els.filterType.value : 'all';
 
-    const displayLogs = logs.filter(l => {
-        const matchesSearch = !searchTerm || (l.name || '').toLowerCase().includes(searchTerm);
-        const matchesDate = !filterDate || l.date === filterDate;
-        const matchesType = filterType === 'all' || l.type === filterType;
+    const displayMovs = incomeMovs.filter(m => {
+        const matchesSearch = !searchTerm || (m.note || '').toLowerCase().includes(searchTerm);
+        const matchesDate = !filterDate || m.movement_date === filterDate;
+        const matchesType = filterType === 'all'
+            || (filterType === 'inyeccion' && m.source_type === 'manual_income')
+            || (filterType === 'grupo' && (m.source_type === 'legacy_bono_session' || m.source_type === 'bonus_consumption'))
+            || (filterType === 'individual' && (m.source_type === 'match_income' || m.source_type === 'legacy_attendance_income'));
         return matchesSearch && matchesDate && matchesType;
     });
 
-    // Group logs by Date
-    const groupedLogs = displayLogs.reduce((acc, log) => {
-        if (!acc[log.date]) acc[log.date] = { date: log.date, items: [], totalPax: 0, totalPrice: 0 };
-        acc[log.date].items.push(log);
-        acc[log.date].totalPax += (log.players || 0);
-        acc[log.date].totalPrice += (log.total_price || 0);
+    // Group income movements by date
+    const groupedMovs = displayMovs.reduce((acc, m) => {
+        const d = m.movement_date || 'sin-fecha';
+        if (!acc[d]) acc[d] = { date: d, items: [], totalPrice: 0 };
+        acc[d].items.push(m);
+        const sign = m.movement_type === 'income' ? 1 : -1;
+        acc[d].totalPrice += sign * (parseFloat(m.amount) || 0);
         return acc;
     }, {});
+    const sortedDates = Object.keys(groupedMovs).sort((a, b) => new Date(b) - new Date(a));
 
-    const sortedDates = Object.keys(groupedLogs).sort((a, b) => new Date(b) - new Date(a));
+    // Today's income directly from account_movements
+    const incomeDay = incomeMovs
+        .filter(m => m.movement_date === todayStr)
+        .reduce((sum, m) => sum + (m.movement_type === 'income' ? 1 : -1) * (parseFloat(m.amount) || 0), 0);
 
-    // Stats calculations
-    const now = new Date();
-    const currentYear = now.getFullYear();
-    const currentMonth = now.getMonth();
-    const currentDay = now.getDate();
-
-    const isThisMonth = (dateVal) => {
-        if (!dateVal) return false;
-        if (typeof dateVal === 'string') {
-            const clean = dateVal.trim();
-            const matchYMD = clean.match(/^(\d{4})[-/](\d{1,2})/);
-            if (matchYMD) {
-                const y = parseInt(matchYMD[1], 10);
-                const m = parseInt(matchYMD[2], 10) - 1;
-                return y === currentYear && m === currentMonth;
-            }
-            const matchDMY = clean.match(/^\d{1,2}[-/](\d{1,2})[-/](\d{4})/);
-            if (matchDMY) {
-                const m = parseInt(matchDMY[1], 10) - 1;
-                const y = parseInt(matchDMY[2], 10);
-                return y === currentYear && m === currentMonth;
-            }
-        }
-        const d = new Date(dateVal);
-        return !isNaN(d.getTime()) && d.getFullYear() === currentYear && d.getMonth() === currentMonth;
-    };
-
-    const isToday = (dateVal) => {
-        if (!dateVal) return false;
-        if (typeof dateVal === 'string') {
-            const clean = dateVal.trim();
-            const matchYMD = clean.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
-            if (matchYMD) {
-                const y = parseInt(matchYMD[1], 10);
-                const m = parseInt(matchYMD[2], 10) - 1;
-                const d = parseInt(matchYMD[3], 10);
-                return y === currentYear && m === currentMonth && d === currentDay;
-            }
-        }
-        const d = new Date(dateVal);
-        return !isNaN(d.getTime()) && d.getFullYear() === currentYear && d.getMonth() === currentMonth && d.getDate() === currentDay;
-    };
-
-    // Ingresos
-    const incomeDay = logs.filter(l => isToday(l.date)).reduce((sum, l) => sum + (parseFloat(l.total_price) || 0), 0);
-    const incomeMonth = logs.filter(l => isThisMonth(l.date)).reduce((sum, l) => sum + (parseFloat(l.total_price) || 0), 0);
-    const incomeTotal = logs.reduce((sum, l) => sum + (parseFloat(l.total_price) || 0), 0);
-
-    // Gastos
-    const expenseMonth = expenses.filter(e => isThisMonth(e.date)).reduce((sum, e) => sum + (parseFloat(e.amount) || 0), 0);
-    const expenseTotal = expenses.reduce((sum, e) => sum + (parseFloat(e.amount) || 0), 0);
-
-    // Balances
-    const netMonth = incomeMonth - expenseMonth;
-    const netGlobal = incomeTotal - expenseTotal;
-    
-    // Ingresos nuevos (solo los que tienen método de pago marcado)
-    const newEfectivo = logs.filter(l => l.payment_method === 'efectivo').reduce((sum, l) => sum + (parseFloat(l.total_price) || 0), 0);
-    const newBanco = logs.filter(l => l.payment_method === 'banco').reduce((sum, l) => sum + (parseFloat(l.total_price) || 0), 0);
-    
-    // Transferencias y resumen desde el libro inmutable (account_movements) cuando RPC V2 está activa
-    const summaryV2 = api.getFinancialSummaryV2
-        ? await api.getFinancialSummaryV2(currentYear, currentMonth + 1)
-        : null;
-
-    const transfers = await api.getFundTransfers ? await api.getFundTransfers() : [];
-    const newExpenseEfectivo = expenses.filter(e => e.payment_method === 'efectivo').reduce((sum, e) => sum + (parseFloat(e.amount) || 0), 0);
-    const newExpenseBanco = expenses.filter(e => e.payment_method === 'banco').reduce((sum, e) => sum + (parseFloat(e.amount) || 0), 0);
-    const transferToEfectivo = transfers.filter(t => t.direction === 'banco_to_efectivo').reduce((sum, t) => sum + (parseFloat(t.amount) || 0), 0);
-    const transferToBanco = transfers.filter(t => t.direction === 'efectivo_to_banco').reduce((sum, t) => sum + (parseFloat(t.amount) || 0), 0);
-
-    const effIncomeMonth = summaryV2 ? Number(summaryV2.income_month) : incomeMonth;
-    const effExpenseMonth = summaryV2 ? Number(summaryV2.expense_month) : expenseMonth;
-    const effIncomeTotal = summaryV2 ? Number(summaryV2.income_total) : incomeTotal;
-    const effExpenseTotal = summaryV2 ? Number(summaryV2.expense_total) : expenseTotal;
+    // All summary stats directly from RPC get_financial_summary (account_movements)
+    const effIncomeMonth = summaryV2 ? Number(summaryV2.income_month) : 0;
+    const effExpenseMonth = summaryV2 ? Number(summaryV2.expense_month) : 0;
+    const effIncomeTotal = summaryV2 ? Number(summaryV2.income_total) : 0;
+    const effExpenseTotal = summaryV2 ? Number(summaryV2.expense_total) : 0;
     const effNetMonth = effIncomeMonth - effExpenseMonth;
     const effNetGlobal = effIncomeTotal - effExpenseTotal;
-    const walletBalance = summaryV2
-        ? Number(summaryV2.cash_balance)
-        : INITIAL_BALANCE_EFECTIVO + newEfectivo - newExpenseEfectivo + transferToEfectivo - transferToBanco;
-    const bankBalance = summaryV2
-        ? Number(summaryV2.bank_balance)
-        : INITIAL_BALANCE_BANCO + newBanco - newExpenseBanco + transferToBanco - transferToEfectivo;
+    const walletBalance = summaryV2 ? Number(summaryV2.cash_balance) : 0;
+    const bankBalance = summaryV2 ? Number(summaryV2.bank_balance) : 0;
 
-    // Actualizar elementos en UI
     if (els.stats.day) els.stats.day.textContent = incomeDay.toFixed(2) + ' €';
     if (els.stats.month) els.stats.month.textContent = effIncomeMonth.toFixed(2) + ' €';
     if (els.stats.expMonth) els.stats.expMonth.textContent = effExpenseMonth.toFixed(2) + ' €';
@@ -881,16 +874,16 @@ export const renderSecretaryDashboard = async (api, els) => {
     if (els.stats.walletTotal) els.stats.walletTotal.textContent = walletBalance.toFixed(2) + ' €';
     if (els.stats.bankTotal) els.stats.bankTotal.textContent = bankBalance.toFixed(2) + ' €';
 
-    // Render Grouped Attendance
+    // Render Grouped Income Movements (append-only)
     els.list.innerHTML = sortedDates.length > 0 ? sortedDates.map(date => {
-        const g = groupedLogs[date];
+        const g = groupedMovs[date];
         const rowId = `details-${date.replace(/-/g, '')}`;
         return `
             <tr class="sec-grouped-row" onclick="document.getElementById('${rowId}').classList.toggle('hidden')" style="cursor:pointer; background: rgba(212,175,55,0.02);">
-                <td data-label="Fecha" style="font-family:monospace; color:var(--gold); font-weight:bold;">${date}</td>
-                <td data-label="Tipo"><span class="sec-type-badge sec-type-badge--grupo">PARTIDA</span></td>
-                <td data-label="Concepto" style="text-align:left; font-weight:700;">RESUMEN JORNADA ${date}</td>
-                <td data-label="Pax">${g.totalPax}</td>
+                <td data-label="Fecha" style="font-family:monospace; color:var(--gold); font-weight:bold;">${escapeHTML(date)}</td>
+                <td data-label="Tipo"><span class="sec-type-badge sec-type-badge--grupo">LIBRO</span></td>
+                <td data-label="Concepto" style="text-align:left; font-weight:700;">RESUMEN JORNADA ${escapeHTML(date)} (${g.items.length})</td>
+                <td data-label="Pax">-</td>
                 <td data-label="Total" style="color:var(--gold); font-weight:bold;">${g.totalPrice.toFixed(2)} €</td>
                 <td data-label="Info"><span style="font-size:0.6rem; opacity:0.6;">[+] VER DETALLE</span></td>
                 <td data-label="Acciones">---</td>
@@ -901,70 +894,81 @@ export const renderSecretaryDashboard = async (api, els) => {
                         <table style="width:100%; font-size:0.75rem;">
                             <thead>
                                 <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
-                                    <th style="text-align:left; padding: 5px;">TIPO</th>
-                                    <th style="text-align:left; padding: 5px;">NOMBRE / CONCEPTO</th>
-                                    <th style="padding: 5px;">PAX</th>
-                                    <th style="padding: 5px;">TOTAL</th>
-                                    <th style="padding: 5px;">PAGO</th>
-                                    <th style="padding: 5px;">ACCIONES</th>
+                                    <th style="text-align:left; padding: 5px;">ORIGEN</th>
+                                    <th style="text-align:left; padding: 5px;">CONCEPTO</th>
+                                    <th style="padding: 5px;">IMPORTE</th>
+                                    <th style="padding: 5px;">CUENTA</th>
+                                    <th style="padding: 5px;">ACCIÓN</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                ${g.items.map(item => `
-                                    <tr>
-                                        <td><span class="sec-type-badge sec-type-badge--${escapeHTML(item.type)}" style="font-size:0.55rem;">${escapeHTML((item.type || '').toUpperCase())}</span></td>
-                                        <td style="text-align:left;">${escapeHTML(item.name)}</td>
-                                        <td>${item.players}</td>
-                                        <td>${item.total_price.toFixed(2)} €</td>
-                                        <td><span style="font-size:0.6rem; color:var(--text-muted);">${item.payment_method === 'banco' ? '<i class="fas fa-university"></i>' : '<i class="fas fa-money-bill-wave"></i>'}</span></td>
+                                ${g.items.map(item => {
+                                    const isVoided = reversedIds.has(item.id);
+                                    const isReversal = item.movement_type !== 'income';
+                                    const amt = (isReversal ? -1 : 1) * (parseFloat(item.amount) || 0);
+                                    return `
+                                    <tr style="${isVoided ? 'opacity:0.45; text-decoration:line-through;' : ''}">
+                                        <td><span class="sec-type-badge sec-type-badge--${isReversal ? 'otros' : 'grupo'}" style="font-size:0.55rem;">${escapeHTML((item.source_type || item.movement_type).toUpperCase())}</span></td>
+                                        <td style="text-align:left;">${escapeHTML(item.note || '')}</td>
+                                        <td style="color:${isReversal ? 'var(--blood-light)' : 'inherit'};">${amt.toFixed(2)} €</td>
+                                        <td>${accountLabel(item.account_code)}</td>
                                         <td>
-                                            <button class="btn btn--outline btn--sm" style="font-size:0.55rem; padding: 2px 6px; border-color:var(--gold); color:var(--gold); margin-right:5px;" onclick="event.stopPropagation(); adminEditAttendance('${item.id}')">Editar</button>
-                                            <button class="btn btn--outline btn--sm" style="font-size:0.55rem; padding: 2px 6px; border-color:var(--red); color:var(--red);" onclick="event.stopPropagation(); adminDeleteAttendance('${item.id}')">Borrar</button>
+                                            ${(!isVoided && !isReversal)
+                                                ? `<button class="btn btn--outline btn--sm" style="font-size:0.55rem; padding: 2px 6px; border-color:var(--red); color:var(--red);" onclick="event.stopPropagation(); adminVoidMovement('${escapeHTML(item.id)}')">Anular</button>`
+                                                : `<span style="font-size:0.55rem; opacity:0.6;">${isVoided ? 'ANULADO' : 'REVERSIÓN'}</span>`}
                                         </td>
-                                    </tr>
-                                `).join('')}
+                                    </tr>`;
+                                }).join('')}
                             </tbody>
                         </table>
                     </div>
                 </td>
             </tr>
         `;
-    }).join('') : '<tr><td colspan="7">No hay partidas.</td></tr>';
+    }).join('') : '<tr><td colspan="7">No hay movimientos de ingreso.</td></tr>';
 
-    // Render Expenses
-    els.expList.innerHTML = expenses.length > 0 ? expenses.map(e => {
-        const cat = (e.category || 'otros').toLowerCase();
-        const amt = parseFloat(e.amount) || 0;
-        const concept = e.concept || 'Gasto';
-        const date = e.date || '';
+    // Render Expenses (from expenses + expense_items)
+    els.expList.innerHTML = (expensesV2 || []).length > 0 ? expensesV2.map(e => {
+        const items = Array.isArray(e.expense_items) ? e.expense_items : [];
+        const cat = (items[0]?.category || 'otros').toLowerCase();
+        const amt = parseFloat(e.total_amount) || 0;
+        const summaryConcept = items.length > 1
+            ? `${e.note || items[0].concept} (${items.length} líneas)`
+            : (e.note || items[0]?.concept || 'Gasto');
+        const mov = expenseMovsById.get(e.id);
+        const isVoided = mov ? reversedIds.has(mov.id) : false;
         return `
-        <tr>
-            <td data-label="Fecha" style="font-family:monospace; font-size:0.7rem;">${escapeHTML(date)}</td>
+        <tr style="${isVoided ? 'opacity:0.45; text-decoration:line-through;' : ''}">
+            <td data-label="Fecha" style="font-family:monospace; font-size:0.7rem;">${escapeHTML(e.expense_date || '')}</td>
             <td data-label="Cat."><span class="sec-type-badge sec-type-badge--${escapeHTML(cat)}">${escapeHTML(cat.toUpperCase())}</span></td>
-            <td data-label="Concepto" style="font-weight:bold;">${escapeHTML(concept)}</td>
+            <td data-label="Concepto" style="font-weight:bold;">${escapeHTML(summaryConcept)}</td>
             <td data-label="Importe" style="color:var(--blood-light);">${amt.toFixed(2)} €</td>
-            <td data-label="Pago" style="font-size:0.8rem; color:var(--text-muted);">${e.payment_method === 'banco' ? '<i class="fas fa-university"></i>' : '<i class="fas fa-money-bill-wave"></i>'}</td>
+            <td data-label="Pago" style="font-size:0.8rem; color:var(--text-muted);">${accountLabel(e.account_code)}</td>
             <td data-label="Acción">
-                <button class="btn btn--outline btn--sm" style="border-color:var(--gold); color:var(--gold); margin-right:5px;" onclick="adminEditExpense('${e.id}')">Editar</button>
-                <button class="btn btn--outline btn--sm" onclick="adminDeleteExpense('${e.id}')">Borrar</button>
+                ${(mov && !isVoided)
+                    ? `<button class="btn btn--outline btn--sm" style="border-color:var(--red); color:var(--red);" onclick="adminVoidMovement('${escapeHTML(mov.id)}')">Anular</button>`
+                    : `<span style="font-size:0.65rem; opacity:0.6;">${isVoided ? 'ANULADO' : 'OK'}</span>`}
             </td>
         </tr>
     `;
     }).join('') : '<tr><td colspan="6">No hay gastos.</td></tr>';
 
-    // Render Bonos (CON CONTADOR CORRECTO)
+    // Render Bonos (from bonuses — sin caducidad, con consumo y trazabilidad)
     if (els.bonosList) {
-        els.bonosList.innerHTML = bonos.length > 0 ? bonos.map(b => `
-            <tr style="opacity: ${b.is_active ? '1' : '0.5'};">
-                <td style="font-weight:bold; color:var(--gold);">${escapeHTML(b.group_name)} <span style="font-size:0.65rem; color:var(--text-muted);">(${b.players || 1} pax)</span></td>
-                <td style="font-family:monospace; font-weight:bold; color:${b.is_active ? 'var(--bronze-light)' : '#888'};">${b.sessions_used} / ${b.total_sessions}</td>
-                <td>${b.price_total.toFixed(2)} € <span style="font-size:0.7rem; color:var(--bronze-light);">(${b.price_per_session.toFixed(2)}€/s)</span></td>
-                <td><span class="sec-type-badge ${b.is_active ? 'sec-type-badge--grupo' : 'sec-type-badge--individual'}">${b.is_active ? 'ACTIVO' : 'AGOTADO'}</span></td>
+        els.bonosList.innerHTML = (bonosV2 || []).length > 0 ? bonosV2.map(b => {
+            const isActive = b.status === 'active' && b.sessions_used < b.total_sessions;
+            const modeTag = b.accounting_mode === 'legacy_on_consumption' ? 'LEGACY' : 'CONSUMO';
+            return `
+            <tr style="opacity: ${isActive ? '1' : '0.6'};">
+                <td style="font-weight:bold; color:var(--gold);">${escapeHTML(b.label)} <span style="font-size:0.65rem; color:var(--text-muted);">(${b.players || 1} pax · ${modeTag})</span></td>
+                <td style="font-family:monospace; font-weight:bold; color:${isActive ? 'var(--bronze-light)' : '#888'};">${b.sessions_used} / ${b.total_sessions}</td>
+                <td>${Number(b.price_total || 0).toFixed(2)} € <span style="font-size:0.7rem; color:var(--bronze-light);">(${Number(b.price_per_session || 0).toFixed(2)}€/s)</span></td>
+                <td><span class="sec-type-badge ${isActive ? 'sec-type-badge--grupo' : 'sec-type-badge--individual'}">${isActive ? 'ACTIVO' : escapeHTML((b.status || 'AGOTADO').toUpperCase())}</span></td>
                 <td>
-                    <button class="btn btn--outline btn--sm" style="border-color:var(--gold); color:var(--gold); margin-right:5px;" onclick="adminEditBonus('${b.id}')">Editar</button>
-                    <button class="btn btn--outline btn--sm" onclick="adminDeleteBonus('${b.id}')">Borrar</button>
+                    ${isActive ? `<button class="btn btn--outline btn--sm" style="border-color:var(--gold); color:var(--gold); margin-right:5px;" onclick="adminConsumeBonus('${escapeHTML(b.id)}', '${escapeHTML(b.label).replace(/'/g, "\\'")}')">+1 Ses.</button>` : ''}
+                    <button class="btn btn--outline btn--sm" onclick="adminShowBonusHistory('${escapeHTML(b.id)}', '${escapeHTML(b.label).replace(/'/g, "\\'")}')">Historial</button>
                 </td>
-            </tr>
-        `).join('') : '<tr><td colspan="5">No hay bonos.</td></tr>';
+            </tr>`;
+        }).join('') : '<tr><td colspan="5">No hay bonos.</td></tr>';
     }
 };
