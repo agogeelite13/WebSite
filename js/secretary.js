@@ -772,10 +772,10 @@ export const renderSecretaryDashboard = async (api, els) => {
                 <td data-label="Info"><span style="font-size:0.6rem; opacity:0.6;">[+] VER DETALLE</span></td>
                 <td data-label="Acciones">---</td>
             </tr>
-            <tr id="${rowId}" class="hidden" style="background: rgba(0,0,0,0.15);">
+            <tr id="${rowId}" class="hidden sec-detail-row" style="background: rgba(0,0,0,0.15);">
                 <td colspan="7" style="padding: 10px;">
-                    <div style="border-left: 2px solid var(--gold); padding-left: 15px;">
-                        <table style="width:100%; font-size:0.75rem;">
+                    <div class="sec-detail-wrap" style="border-left: 2px solid var(--gold); padding-left: 12px; overflow-x: auto;">
+                        <table class="sec-detail-table" style="width:100%; font-size:0.75rem;">
                             <thead>
                                 <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
                                     <th style="text-align:left; padding: 5px;">ORIGEN</th>
@@ -792,14 +792,14 @@ export const renderSecretaryDashboard = async (api, els) => {
                                     const amt = (isReversal ? -1 : 1) * (parseFloat(item.amount) || 0);
                                     return `
                                     <tr style="${isVoided ? 'opacity:0.45; text-decoration:line-through;' : ''}">
-                                        <td><span class="sec-type-badge sec-type-badge--${isReversal ? 'otros' : 'grupo'}" style="font-size:0.55rem;">${escapeHTML((item.source_type || item.movement_type).toUpperCase())}</span></td>
-                                        <td style="text-align:left;">${escapeHTML(item.note || '')}</td>
-                                        <td style="color:${isReversal ? 'var(--blood-light)' : 'inherit'};">${amt.toFixed(2)} €</td>
-                                        <td>${accountLabel(item.account_code)}</td>
-                                        <td>
+                                        <td data-label="Origen"><span class="sec-type-badge sec-type-badge--${isReversal ? 'otros' : 'grupo'}" style="font-size:0.55rem;">${escapeHTML((item.source_type || item.movement_type).toUpperCase())}</span></td>
+                                        <td data-label="Concepto" style="text-align:left;">${escapeHTML(item.note || '')}</td>
+                                        <td data-label="Importe" style="color:${isReversal ? 'var(--blood-light)' : 'inherit'};">${amt.toFixed(2)} €</td>
+                                        <td data-label="Cuenta">${accountLabel(item.account_code)}</td>
+                                        <td data-label="Acción">
                                             ${(!isVoided && !isReversal)
-                                                ? `<button class="btn btn--outline btn--sm" style="font-size:0.55rem; padding: 2px 6px; border-color:var(--red); color:var(--red);" onclick="event.stopPropagation(); adminVoidMovement('${escapeHTML(item.id)}')">Anular</button>`
-                                                : `<span style="font-size:0.55rem; opacity:0.6;">${isVoided ? 'ANULADO' : 'REVERSIÓN'}</span>`}
+                                                ? `<button class="btn btn--outline btn--sm" style="font-size:0.65rem; padding: 4px 10px; border-color:var(--red); color:var(--red);" onclick="event.stopPropagation(); adminVoidMovement('${escapeHTML(item.id)}')">Anular</button>`
+                                                : `<span style="font-size:0.6rem; opacity:0.6;">${isVoided ? 'ANULADO' : 'REVERSIÓN'}</span>`}
                                         </td>
                                     </tr>`;
                                 }).join('')}
@@ -844,11 +844,11 @@ export const renderSecretaryDashboard = async (api, els) => {
             const modeTag = b.accounting_mode === 'legacy_on_consumption' ? 'LEGACY' : 'CONSUMO';
             return `
             <tr style="opacity: ${isActive ? '1' : '0.6'};">
-                <td style="font-weight:bold; color:var(--gold);">${escapeHTML(b.label)} <span style="font-size:0.65rem; color:var(--text-muted);">(${b.players || 1} pax · ${modeTag})</span></td>
-                <td style="font-family:monospace; font-weight:bold; color:${isActive ? 'var(--bronze-light)' : '#888'};">${b.sessions_used} / ${b.total_sessions}</td>
-                <td>${Number(b.price_total || 0).toFixed(2)} € <span style="font-size:0.7rem; color:var(--bronze-light);">(${Number(b.price_per_session || 0).toFixed(2)}€/s)</span></td>
-                <td><span class="sec-type-badge ${isActive ? 'sec-type-badge--grupo' : 'sec-type-badge--individual'}">${isActive ? 'ACTIVO' : escapeHTML((b.status || 'AGOTADO').toUpperCase())}</span></td>
-                <td>
+                <td data-label="Grupo / Titular" style="font-weight:bold; color:var(--gold);">${escapeHTML(b.label)} <span style="font-size:0.65rem; color:var(--text-muted);">(${b.players || 1} pax · ${modeTag})</span></td>
+                <td data-label="Sesiones" style="font-family:monospace; font-weight:bold; color:${isActive ? 'var(--bronze-light)' : '#888'};">${b.sessions_used} / ${b.total_sessions}</td>
+                <td data-label="Precio Total">${Number(b.price_total || 0).toFixed(2)} € <span style="font-size:0.7rem; color:var(--bronze-light);">(${Number(b.price_per_session || 0).toFixed(2)}€/s)</span></td>
+                <td data-label="Estado"><span class="sec-type-badge ${isActive ? 'sec-type-badge--grupo' : 'sec-type-badge--individual'}">${isActive ? 'ACTIVO' : escapeHTML((b.status || 'AGOTADO').toUpperCase())}</span></td>
+                <td data-label="Acciones">
                     ${isActive ? `<button class="btn btn--outline btn--sm" style="border-color:var(--gold); color:var(--gold); margin-right:5px;" onclick="adminConsumeBonus('${escapeHTML(b.id)}', '${escapeHTML(b.label).replace(/'/g, "\\'")}')">+1 Ses.</button>` : ''}
                     <button class="btn btn--outline btn--sm" onclick="adminShowBonusHistory('${escapeHTML(b.id)}', '${escapeHTML(b.label).replace(/'/g, "\\'")}')">Historial</button>
                 </td>

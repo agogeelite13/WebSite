@@ -5582,3 +5582,228 @@ textarea.form-input {
         font-size: 16px !important; /* Prevents iPhone zoom on focus */
     }
 }
+
+/* --- SECRETARY & ADMIN MOBILE-FIRST OPTIMIZATION (v141) --- */
+.sec-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+
+.sec-view-toggle {
+    display: flex;
+    gap: 8px;
+    margin: 16px 0 12px;
+}
+
+@media (max-width: 768px) {
+    /* Header actions as neat 2-column touch buttons */
+    .admin-panel__header {
+        flex-direction: column;
+        align-items: stretch !important;
+        gap: 12px;
+    }
+
+    .sec-header-actions {
+        display: grid !important;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        width: 100%;
+    }
+
+    .sec-header-actions .btn {
+        width: 100%;
+        min-height: 42px;
+        font-size: 0.72rem !important;
+        padding: 8px 6px !important;
+        text-align: center;
+        justify-content: center;
+        white-space: normal;
+        line-height: 1.2;
+    }
+
+    /* Summary stat cards: clean 2-col grid, readable numbers */
+    .secretary-stats-grid {
+        grid-template-columns: 1fr 1fr !important;
+        gap: 8px !important;
+    }
+
+    .sec-stat-card {
+        padding: 12px 10px !important;
+    }
+
+    .sec-stat-card__label {
+        font-size: 0.62rem !important;
+    }
+
+    .sec-stat-card__value {
+        font-size: 1.05rem !important;
+    }
+
+    /* Transfer button full width & touch friendly */
+    #transferFundsBtn {
+        width: 100% !important;
+        min-height: 42px;
+        font-size: 0.78rem !important;
+    }
+
+    /* View toggle tabs */
+    .sec-view-toggle {
+        display: grid !important;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 6px;
+    }
+
+    .sec-toggle-btn {
+        min-height: 40px;
+        font-size: 0.72rem !important;
+        padding: 8px 4px !important;
+        text-align: center;
+    }
+
+    /* Filter bar stacked cleanly */
+    .sec-filters-bar {
+        flex-direction: column !important;
+        gap: 8px !important;
+    }
+
+    .sec-filters-bar .form-input {
+        width: 100% !important;
+        min-width: 0 !important;
+        min-height: 42px;
+    }
+
+    /* Card-style responsive tables (Ingresos, Gastos, Bonos) */
+    .sec-table-wrap {
+        background: transparent !important;
+        border: none !important;
+        overflow-x: visible !important;
+    }
+
+    .sec-table-wrap > table,
+    .sec-table-wrap > table > tbody,
+    .sec-table-wrap > table > tbody > tr,
+    .sec-table-wrap > table > tbody > tr > td {
+        display: block !important;
+        width: 100% !important;
+    }
+
+    .sec-table-wrap > table > thead {
+        display: none !important;
+    }
+
+    .sec-table-wrap > table > tbody > tr {
+        background: rgba(20, 20, 20, 0.78) !important;
+        border: 1px solid rgba(212, 175, 55, 0.22);
+        border-radius: 10px;
+        padding: 10px 12px;
+        margin-bottom: 12px;
+    }
+
+    .sec-table-wrap > table > tbody > tr.sec-detail-row {
+        background: rgba(0, 0, 0, 0.35) !important;
+        border-color: rgba(255, 255, 255, 0.1);
+        margin-top: -8px;
+        padding: 8px !important;
+    }
+
+    .sec-table-wrap > table > tbody > tr > td {
+        display: flex !important;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        padding: 7px 0 !important;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
+        font-size: 0.82rem !important;
+        text-align: right !important;
+        word-break: break-word;
+    }
+
+    .sec-table-wrap > table > tbody > tr > td:last-child {
+        border-bottom: none !important;
+        padding-bottom: 2px !important;
+    }
+
+    .sec-table-wrap > table > tbody > tr > td[data-label]::before {
+        content: attr(data-label);
+        font-size: 0.65rem;
+        font-weight: 700;
+        color: var(--gold);
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        text-align: left;
+        flex-shrink: 0;
+    }
+
+    .sec-table-wrap > table > tbody > tr.sec-detail-row > td {
+        display: block !important;
+        text-align: left !important;
+        padding: 0 !important;
+    }
+
+    /* Expandable detail sub-table inside Ingresos cards */
+    .sec-detail-wrap {
+        padding-left: 8px !important;
+    }
+
+    .sec-detail-table,
+    .sec-detail-table tbody,
+    .sec-detail-table tr,
+    .sec-detail-table td {
+        display: block !important;
+        width: 100% !important;
+    }
+
+    .sec-detail-table thead {
+        display: none !important;
+    }
+
+    .sec-detail-table tr {
+        padding: 8px 0;
+        border-bottom: 1px dashed rgba(255, 255, 255, 0.12);
+    }
+
+    .sec-detail-table tr:last-child {
+        border-bottom: none;
+    }
+
+    .sec-detail-table td {
+        display: flex !important;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        padding: 4px 0 !important;
+        font-size: 0.78rem !important;
+        text-align: right !important;
+    }
+
+    .sec-detail-table td[data-label]::before {
+        content: attr(data-label);
+        font-size: 0.62rem;
+        color: var(--bronze-light);
+        text-transform: uppercase;
+        flex-shrink: 0;
+        text-align: left;
+    }
+
+    /* Independent secretary modals comfortable padding on phones */
+    #secAttendanceModal .modal__content,
+    #secExpenseModal .modal__content,
+    #secTransferModal .modal__content,
+    #secBonusModal .modal__content {
+        width: 96vw !important;
+        padding: 16px 14px !important;
+        max-height: 92vh !important;
+    }
+
+    .session-row,
+    .expense-row {
+        padding: 10px !important;
+    }
+
+    .sec-preset-btn {
+        min-height: 36px;
+        flex: 1 1 auto;
+    }
+}

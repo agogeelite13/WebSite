@@ -194,3 +194,15 @@ test('regression: secretary uses independent modals, respects bonusPaymentMethod
     assert.equal(secSrc.includes("getElementById('quickPresetsBar')"), true);
     assert.equal(secSrc.includes('updateBonusPricePerSession'), true);
 });
+
+test('regression: secretary mobile card-table CSS and Gastos 6-column alignment', async () => {
+    const fs = await import('node:fs');
+    const adminHtml = fs.readFileSync(new URL('../admin.html', import.meta.url), 'utf8');
+    const css = fs.readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+    const secSrc = fs.readFileSync(new URL('../js/secretary.js', import.meta.url), 'utf8');
+    assert.equal(adminHtml.includes('<th>PAGO</th>'), true);
+    assert.equal(css.includes('.sec-table-wrap > table > tbody > tr > td[data-label]::before'), true);
+    assert.equal(css.includes('.sec-detail-table'), true);
+    assert.equal(secSrc.includes('data-label="Grupo / Titular"'), true);
+    assert.equal(secSrc.includes('data-label="Sesiones"'), true);
+});
