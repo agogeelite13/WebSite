@@ -462,176 +462,154 @@
                 <p class="modal__footer">¿Ya tienes cuenta? <button id="toLogin" class="text-link">Inicia sesión</button></p>
             </div>
 
-            <!-- ATTENDANCE MODAL (SECRETARY) -->
-            <div id="attendanceModalWrap" class="hidden">
-                <h3 class="modal__title" id="attModalTitle">REGISTRO DE PARTIDA</h3>
+        </div>
+    </div>
+
+    <!-- ================================================================== -->
+    <!-- MODALES INDEPENDIENTES DE SECRETARÍA (Separados del login/registro) -->
+    <!-- ================================================================== -->
+
+    <!-- 1. MODAL PARTIDA / INGRESOS (con tarifas rápidas y consumo de bono) -->
+    <div id="secAttendanceModal" class="modal">
+        <div class="modal__overlay" data-sec-close="secAttendanceModal"></div>
+        <div class="modal__content" style="max-width:560px; width:95vw; max-height:92vh; overflow-y:auto;">
+            <button type="button" class="modal__close" data-sec-close="secAttendanceModal">&times;</button>
+            <h3 class="modal__title" id="attModalTitle">REGISTRO DE PARTIDA</h3>
+
+            <div class="form-group">
+                <label class="form-label">Fecha de la Partida</label>
+                <input type="date" id="attDate" class="form-input" required>
+            </div>
+
+            <!-- Tarifas rápidas configurables (guardadas en localStorage, sin tocar la BD) -->
+            <div style="margin-top:12px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                    <span class="form-label" style="margin:0; font-size:0.7rem;">TARIFAS RÁPIDAS (1 TOQUE)</span>
+                    <button type="button" id="editPresetsBtn" class="text-link" style="font-size:0.68rem;">Editar tarifas</button>
+                </div>
+                <div id="quickPresetsBar" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
+            </div>
+
+            <div id="sessionItemsContainer" style="margin-top:14px; max-height:42vh; overflow-y:auto; padding-right:4px;"></div>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px;">
+                <button type="button" id="addRowBtn" class="btn btn--outline btn--sm" style="border-style:dashed; font-size:0.72rem;">+ JUGADOR / GRUPO</button>
+                <button type="button" id="addQuickBonusRowBtn" class="btn btn--outline btn--sm" style="border-color:rgba(255,193,7,0.45); color:var(--gold); font-size:0.72rem;">+ CONSUMIR BONO</button>
+            </div>
+
+            <div class="sec-session-summary" style="margin-top:16px; padding:12px 14px; background:rgba(0,0,0,0.35); border-radius:8px; border:1px solid var(--border); font-size:0.82rem;">
+                <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
+                    <span>TOTAL JUGADORES:</span>
+                    <strong id="sessionTotalPax" style="color:var(--gold);">0</strong>
+                </div>
+                <div style="display:flex; justify-content:space-between;">
+                    <span>TOTAL RECAUDACIÓN:</span>
+                    <strong id="sessionTotalPrice" style="color:var(--gold);">0.00 €</strong>
+                </div>
+            </div>
+
+            <form id="attendanceForm" style="margin-top:14px;">
+                <button type="submit" class="btn btn--primary btn--full">GUARDAR PARTIDA COMPLETA</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- 2. MODAL GASTOS OPERATIVOS (multi-concepto: UD × P.UD) -->
+    <div id="secExpenseModal" class="modal">
+        <div class="modal__overlay" data-sec-close="secExpenseModal"></div>
+        <div class="modal__content" style="max-width:560px; width:95vw; max-height:92vh; overflow-y:auto;">
+            <button type="button" class="modal__close" data-sec-close="secExpenseModal">&times;</button>
+            <h3 class="modal__title">REGISTRAR GASTOS OPERATIVOS</h3>
+
+            <div class="form-group">
+                <label class="form-label">Fecha de los Gastos</label>
+                <input type="date" id="expDate" class="form-input" required>
+            </div>
+
+            <div id="expenseItemsContainer" style="margin-top:14px; max-height:46vh; overflow-y:auto; padding-right:4px;"></div>
+
+            <div style="margin-top:12px;">
+                <button type="button" id="addExpRowBtn" class="btn btn--outline btn--sm" style="width:100%; border-style:dashed; font-size:0.72rem;">+ AÑADIR OTRO CONCEPTO</button>
+            </div>
+
+            <div class="sec-session-summary" style="margin-top:16px; padding:12px 14px; background:rgba(0,0,0,0.35); border-radius:8px; border:1px solid var(--border); font-size:0.82rem;">
+                <div style="display:flex; justify-content:space-between;">
+                    <span>TOTAL GASTOS:</span>
+                    <strong id="expenseTotalAmount" style="color:var(--blood-light);">0.00 €</strong>
+                </div>
+            </div>
+
+            <form id="expenseForm" style="margin-top:14px;">
+                <button type="submit" class="btn btn--primary btn--full">GUARDAR TODOS LOS GASTOS</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- 3. MODAL TRANSFERENCIA ENTRE CUENTAS -->
+    <div id="secTransferModal" class="modal">
+        <div class="modal__overlay" data-sec-close="secTransferModal"></div>
+        <div class="modal__content" style="max-width:440px; width:95vw;">
+            <button type="button" class="modal__close" data-sec-close="secTransferModal">&times;</button>
+            <h3 class="modal__title"><i class="fas fa-exchange-alt"></i> TRANSFERIR FONDOS</h3>
+            <form id="transferForm">
                 <div class="form-group">
-                    <label class="form-label">Fecha de la Partida</label>
-                    <input type="date" id="attDate" class="form-input" required>
+                    <label class="form-label">Dirección</label>
+                    <select id="transferDirection" class="form-input">
+                        <option value="banco_to_efectivo">BANCO &rarr; EFECTIVO</option>
+                        <option value="efectivo_to_banco">EFECTIVO &rarr; BANCO</option>
+                    </select>
                 </div>
-                
-                <div id="sessionItemsContainer" style="margin-top: 20px; max-height: 400px; overflow-y: auto; padding-right: 5px;">
-                    <!-- Line items will be injected here -->
-                </div>
-
-                <div style="margin-top: 15px; text-align: center;">
-                    <button type="button" id="addRowBtn" class="btn btn--outline btn--sm" style="width: 100%; border-style: dashed; opacity: 0.8; font-size: 0.7rem;">+ AÑADIR JUGADOR / GRUPO / BONO</button>
-                </div>
-
-                <div class="sec-session-summary" style="margin-top: 25px; padding: 15px; background: rgba(0,0,0,0.3); border-radius: 8px; border: 1px solid var(--border); font-size: 0.8rem;">
-                    <div style="display: flex; justify-content: space-between; margin-bottom: 10px;">
-                        <span>TOTAL JUGADORES:</span>
-                        <strong id="sessionTotalPax" style="color:var(--gold);">0</strong>
-                    </div>
-                    <div style="display: flex; justify-content: space-between;">
-                        <span>TOTAL RECAUDACIÓN:</span>
-                        <strong id="sessionTotalPrice" style="color:var(--gold);">0.00 €</strong>
-                    </div>
-                </div>
-
-                <form id="attendanceForm" style="margin-top: 20px;">
-                    <button type="submit" class="btn btn--primary btn--full">GUARDAR PARTIDA COMPLETA</button>
-                </form>
-            </div>
-
-            <!-- EXPENSE MODAL (SECRETARY) -->
-            <div id="expenseModalWrap" class="hidden">
-                <h3 class="modal__title">REGISTRAR GASTOS OPERATIVOS</h3>
                 <div class="form-group">
-                    <label class="form-label">Fecha de los Gastos</label>
-                    <input type="date" id="expDate" class="form-input" required>
+                    <label class="form-label">Cantidad (€)</label>
+                    <input type="number" id="transferAmount" class="form-input" step="0.01" min="0.01" placeholder="0.00" required>
                 </div>
-
-                <div id="expenseItemsContainer" style="margin-top: 20px; max-height: 400px; overflow-y: auto; padding-right: 5px;">
-                    <!-- Line items will be injected here via JS -->
+                <div class="form-group">
+                    <label class="form-label">Nota (opcional)</label>
+                    <input type="text" id="transferNote" class="form-input" placeholder="Ej: Retirada cajero">
                 </div>
+                <button type="submit" class="btn btn--primary btn--full">CONFIRMAR TRANSFERENCIA</button>
+            </form>
+        </div>
+    </div>
 
-                <div style="margin-top: 15px; text-align: center;">
-                    <button type="button" id="addExpRowBtn" class="btn btn--outline btn--sm" style="width: 100%; border-style: dashed; opacity: 0.8; font-size: 0.7rem;">+ AÑADIR OTRO GASTO</button>
+    <!-- 4. MODAL ALTA DE BONO (sin caducidad, reconocimiento al consumo) -->
+    <div id="secBonusModal" class="modal">
+        <div class="modal__overlay" data-sec-close="secBonusModal"></div>
+        <div class="modal__content" style="max-width:460px; width:95vw;">
+            <button type="button" class="modal__close" data-sec-close="secBonusModal">&times;</button>
+            <h3 class="modal__title">ALTA DE NUEVO BONO</h3>
+            <form id="bonusForm" class="auth-form">
+                <div class="form-group">
+                    <label class="form-label">Nombre del Grupo / Titular</label>
+                    <input type="text" id="bonusName" class="form-input" required placeholder="Ej: Grupo Spartan">
                 </div>
-
-                <div class="sec-session-summary" style="margin-top: 25px; padding: 15px; background: rgba(0,0,0,0.3); border-radius: 8px; border: 1px solid var(--border); font-size: 0.8rem;">
-                    <div style="display: flex; justify-content: space-between;">
-                        <span>TOTAL GASTOS:</span>
-                        <strong id="expenseTotalAmount" style="color:var(--blood-light);">0.00 €</strong>
+                <div class="grid-2">
+                    <div class="form-group">
+                        <label class="form-label">Total Sesiones</label>
+                        <input type="number" id="bonusSessions" class="form-input" required min="1" value="4">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Nº Personas</label>
+                        <input type="number" id="bonusPlayers" class="form-input" required min="1" value="5">
                     </div>
                 </div>
-
-                <form id="expenseForm" style="margin-top: 20px;">
-                    <button type="submit" class="btn btn--primary btn--full">GUARDAR TODOS LOS GASTOS</button>
-                </form>
-            </div>
-
-            <!-- TRANSFER MODAL -->
-            <div id="transferModalWrap" class="hidden">
-                <h3 class="modal__title"><i class="fas fa-exchange-alt"></i> TRANSFERIR FONDOS</h3>
-                <form id="transferForm">
-                    <div class="form-group">
-                        <label class="form-label">Dirección</label>
-                        <select id="transferDirection" class="form-input">
-                            <option value="banco_to_efectivo">BANCO &rarr; EFECTIVO</option>
-                            <option value="efectivo_to_banco">EFECTIVO &rarr; BANCO</option>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label">Cantidad (€)</label>
-                        <input type="number" id="transferAmount" class="form-input" step="0.01" placeholder="0.00" required>
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label">Nota (opcional)</label>
-                        <input type="text" id="transferNote" class="form-input" placeholder="Ej: Retirada cajero">
-                    </div>
-                    <button type="submit" class="btn btn--primary btn--full">CONFIRMAR TRANSFERENCIA</button>
-                </form>
-            </div>
-
-            <!-- BONUS MODAL (SECRETARY) -->
-            <div id="bonusModalWrap" class="hidden">
-                <h3 class="modal__title">ALTA DE NUEVO BONO</h3>
-                <form id="bonusForm" class="auth-form">
-                    <div class="form-group">
-                        <label class="form-label">Nombre del Grupo / Titular</label>
-                        <input type="text" id="bonusName" class="form-input" required placeholder="Ej: Grupo Spartan">
-                    </div>
-                    <div class="grid-2">
-                        <div class="form-group">
-                            <label class="form-label">Total Sesiones</label>
-                            <input type="number" id="bonusSessions" class="form-input" required min="1" value="4">
-                        </div>
-                        <div class="form-group">
-                            <label class="form-label">Nº Personas</label>
-                            <input type="number" id="bonusPlayers" class="form-input" required min="1" value="5">
-                        </div>
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label">Precio Total (€)</label>
-                        <input type="number" id="bonusPrice" class="form-input" required min="0" step="0.01" placeholder="0.00">
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label">Método de Pago</label>
-                        <select id="bonusPaymentMethod" class="form-input">
-                            <option value="banco">BANCO</option>
-                            <option value="efectivo">EFECTIVO</option>
-                        </select>
-                    </div>
-                    <div class="form-group" style="margin-top:10px; text-align:center;">
-                        <p style="color:var(--bronze-light); font-size:0.8rem; letter-spacing:1px;">IMPUTACIÓN POR SESIÓN: <strong id="bonusPricePerSession">0.00</strong> €</p>
-                        <p style="font-size:0.7rem; color:#888;">El sistema registrará este valor automáticamente al consumir sesiones.</p>
-                    </div>
-                    <button type="submit" class="btn btn--primary btn--full" style="background:var(--gold); color:#000;">REGISTRAR BONO</button>
-                </form>
-            </div>
-
-            <!-- UNIVERSAL EDIT MODAL -->
-            <div id="editModalWrap" class="hidden">
-                <h3 class="modal__title" id="editModalTitle">EDITAR REGISTRO</h3>
-                <form id="editForm" class="auth-form">
-                    <input type="hidden" id="editItemId">
-                    <input type="hidden" id="editItemType">
-                    
-                    <div class="form-group">
-                        <label class="form-label">Fecha</label>
-                        <input type="date" id="editDate" class="form-input">
-                    </div>
-                    
-                    <div class="form-group">
-                        <label class="form-label" id="editLabelName">Nombre / Concepto</label>
-                        <input type="text" id="editName" class="form-input" required>
-                    </div>
-
-                    <div class="grid-2">
-                        <div class="form-group">
-                            <label class="form-label" id="editLabelValue1">Pax / Sesiones</label>
-                            <input type="number" id="editValue1" class="form-input" step="1">
-                        </div>
-                        <div class="form-group">
-                            <label class="form-label" id="editLabelValue2">Importe / Total</label>
-                            <input type="number" id="editValue2" class="form-input" step="0.01">
-                        </div>
-                    </div>
-
-                    <div id="editExtraFieldWrap" class="form-group hidden">
-                        <label class="form-label">Sesiones Consumidas</label>
-                        <input type="number" id="editValue3" class="form-input" step="1">
-                    </div>
-
-                    <div class="form-group">
-                        <label class="form-label" id="editLabelOption">Opción 1</label>
-                        <select id="editOption" class="form-input">
-                            <!-- Options injected via JS -->
-                        </select>
-                    </div>
-
-                    <div id="editOption2Wrap" class="form-group hidden">
-                        <label class="form-label" id="editLabelOption2">Opción 2</label>
-                        <select id="editOption2" class="form-input">
-                            <!-- Options injected via JS -->
-                        </select>
-                    </div>
-
-                    <button type="submit" class="btn btn--primary btn--full" style="background:var(--gold); color:#000;">GUARDAR CAMBIOS</button>
-                </form>
-            </div>
+                <div class="form-group">
+                    <label class="form-label">Precio Total (€)</label>
+                    <input type="number" id="bonusPrice" class="form-input" required min="0" step="0.01" placeholder="0.00">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Método de Pago</label>
+                    <select id="bonusPaymentMethod" class="form-input">
+                        <option value="banco">BANCO</option>
+                        <option value="efectivo">EFECTIVO</option>
+                    </select>
+                </div>
+                <div class="form-group" style="margin-top:8px; text-align:center;">
+                    <p style="color:var(--bronze-light); font-size:0.82rem; letter-spacing:1px;">IMPUTACIÓN POR SESIÓN: <strong id="bonusPricePerSession">0.00</strong> €</p>
+                    <p style="font-size:0.7rem; color:#888;">Sin caducidad. El ingreso se reconoce al consumir cada sesión.</p>
+                </div>
+                <button type="submit" class="btn btn--primary btn--full" style="background:var(--gold); color:#000;">REGISTRAR BONO</button>
+            </form>
         </div>
     </div>
 
@@ -672,6 +650,6 @@
         </div>
     </footer>
 
-    <script type="module" src="script.js?v=139"></script>
+    <script type="module" src="script.js?v=140"></script>
 </body>
 </html>

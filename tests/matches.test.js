@@ -181,3 +181,16 @@ test('regression: operaciones.html init guards missing initMissionVoting and pro
     assert.equal(scriptSrc.includes("typeof profile.initMissionVoting === 'function'"), true);
     assert.equal(profileSrc.includes('api.getVotes(nextSunday)'), true);
 });
+
+test('regression: secretary uses independent modals, respects bonusPaymentMethod, and supports presets', async () => {
+    const fs = await import('node:fs');
+    const adminHtml = fs.readFileSync(new URL('../admin.html', import.meta.url), 'utf8');
+    const secSrc = fs.readFileSync(new URL('../js/secretary.js', import.meta.url), 'utf8');
+    for (const id of ['secAttendanceModal', 'secExpenseModal', 'secTransferModal', 'secBonusModal', 'quickPresetsBar', 'addQuickBonusRowBtn']) {
+        assert.equal(adminHtml.includes(`id="${id}"`), true, `missing ${id}`);
+    }
+    assert.equal(secSrc.includes("const accountCode = 'bank';"), false);
+    assert.equal(secSrc.includes("getElementById('bonusPaymentMethod')"), true);
+    assert.equal(secSrc.includes("getElementById('quickPresetsBar')"), true);
+    assert.equal(secSrc.includes('updateBonusPricePerSession'), true);
+});

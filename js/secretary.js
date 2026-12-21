@@ -24,7 +24,7 @@ export const initSecretary = (api) => {
     const els = {
         addBtn: document.getElementById('addAttendanceBtn'),
         addExtraBtn: document.getElementById('addExtraIncomeBtn'),
-        modal: document.getElementById('attendanceModalWrap'),
+        modal: document.getElementById('secAttendanceModal'),
         form: document.getElementById('attendanceForm'),
         list: document.getElementById('secretaryAttendanceList'),
         expList: document.getElementById('secretaryExpenseList'),
@@ -52,21 +52,89 @@ export const initSecretary = (api) => {
         bonosWrap: document.getElementById('secBonosWrap'),
         // Expense elements
         addExpBtn: document.getElementById('addExpenseBtn'),
-        expModal: document.getElementById('expenseModalWrap'),
+        expModal: document.getElementById('secExpenseModal'),
         expForm: document.getElementById('expenseForm'),
         // Bonos elements
         addBonoBtn: document.getElementById('addBonoBtn'),
-        bonusModal: document.getElementById('bonusModalWrap'),
+        bonusModal: document.getElementById('secBonusModal'),
         bonusForm: document.getElementById('bonusForm'),
         bonosList: document.getElementById('secretaryBonosList'),
         // Transfer elements
         transferBtn: document.getElementById('transferFundsBtn'),
-        transferModal: document.getElementById('transferModalWrap'),
-        transferForm: document.getElementById('transferForm'),
-        // Edit elements
-        editModal: document.getElementById('editModalWrap'),
-        editForm: document.getElementById('editForm')
+        transferModal: document.getElementById('secTransferModal'),
+        transferForm: document.getElementById('transferForm')
     };
+
+    const openSecModal = (modalEl) => {
+        if (!modalEl) return;
+        modalEl.classList.add('is-open');
+    };
+    const closeSecModal = (modalEl) => {
+        if (!modalEl) return;
+        modalEl.classList.remove('is-open');
+    };
+    document.querySelectorAll('[data-sec-close]').forEach(el => {
+        el.addEventListener('click', () => {
+            const targetId = el.getAttribute('data-sec-close');
+            closeSecModal(document.getElementById(targetId));
+        });
+    });
+
+    // Tarifas rápidas configurables (localStorage, 0 impacto en BD)
+    const DEFAULT_PRESETS = [
+        { label: 'Entrada', price: 15, pax: 1, type: 'individual', payment: 'efectivo' },
+        { label: 'Alquiler', price: 25, pax: 1, type: 'individual', payment: 'efectivo' },
+        { label: 'Partida privada', price: 120, pax: 8, type: 'grupo', payment: 'banco' }
+    ];
+    const getPresets = () => {
+        try {
+            const raw = localStorage.getItem('agoge_sec_presets');
+            if (!raw) return DEFAULT_PRESETS;
+            const parsed = JSON.parse(raw);
+            return Array.isArray(parsed) && parsed.length ? parsed : DEFAULT_PRESETS;
+        } catch {
+            return DEFAULT_PRESETS;
+        }
+    };
+    const renderQuickPresets = () => {
+        const bar = document.getElementById('quickPresetsBar');
+        if (!bar) return;
+        const presets = getPresets();
+        bar.innerHTML = presets.map((p, idx) => `
+            <button type="button" class="btn btn--outline btn--sm sec-preset-btn" data-preset-idx="${idx}"
+                style="font-size:0.68rem; padding:5px 10px; border-color:rgba(255,193,7,0.35); color:var(--gold);">
+                + ${escapeHTML(p.label)} (${Number(p.price || 0).toFixed(0)} €)
+            </button>
+        `).join('');
+        bar.querySelectorAll('.sec-preset-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const p = presets[parseInt(btn.getAttribute('data-preset-idx'), 10)];
+                if (!p) return;
+                addSessionRow({ type: p.type || 'individual', name: p.label, pax: p.pax || 1, price: p.price || 0, payment: p.payment || 'efectivo' });
+                updateSessionTotals();
+            });
+        });
+    };
+    document.getElementById('editPresetsBtn')?.addEventListener('click', () => {
+        const current = getPresets().map(p => `${p.label}=${p.price}`).join(', ');
+        const input = prompt('Edita tarifas rápidas (formato: Nombre=Precio, separadas por coma).\nDeja vacío para restaurar las predeterminadas:', current);
+        if (input === null) return;
+        if (!input.trim()) {
+            localStorage.removeItem('agoge_sec_presets');
+            renderQuickPresets();
+            return;
+        }
+        const parsed = input.split(',').map(part => {
+            const [lbl, val] = part.split('=').map(s => (s || '').trim());
+            const num = parseFloat(val);
+            if (!lbl || isNaN(num) || num < 0) return null;
+            return { label: lbl, price: num, pax: 1, type: 'individual', payment: 'efectivo' };
+        }).filter(Boolean);
+        if (parsed.length) {
+            localStorage.setItem('agoge_sec_presets', JSON.stringify(parsed));
+            renderQuickPresets();
+        }
+    });
 
     if (!els.list) return;
 
@@ -209,6 +277,14 @@ export const initSecretary = (api) => {
     };
 
     document.getElementById('addRowBtn')?.addEventListener('click', () => addSessionRow());
+    document.getElementById('addQuickBonusRowBtn')?.addEventListener('click', () => {
+        if (!activeBonosData.length) {
+            alert('No hay bonos activos con sesiones disponibles.');
+            return;
+        }
+        addSessionRow({ type: 'bono', payment: 'banco' });
+        updateSessionTotals();
+    });
 
     // --- EXPENSE BUILDER LOGIC ---
 
@@ -317,41 +393,27 @@ export const initSecretary = (api) => {
         downloadCSV(`agoge_gastos_${new Date().toISOString().split('T')[0]}.csv`, headers, rows);
     });
 
-    // Add Attendance Button (Now "Match" button)
+    // Add Attendance Button (independent modal)
     els.addBtn?.addEventListener('click', () => {
-        const authModal = document.getElementById('authModal');
-        if (authModal) authModal.classList.add('is-open');
-        document.getElementById('loginFormWrap')?.classList.add('hidden');
-        document.getElementById('registerFormWrap')?.classList.add('hidden');
-        
-        els.modal.classList.remove('hidden');
-        els.expModal.classList.add('hidden');
-        els.bonusModal?.classList.add('hidden');
-        els.editModal?.classList.add('hidden');
-        els.transferModal?.classList.add('hidden');
-        
         document.getElementById('sessionItemsContainer').innerHTML = '';
+        renderQuickPresets();
         addSessionRow();
         document.getElementById('attModalTitle').textContent = 'REGISTRO DE PARTIDA';
         const dateInput = document.getElementById('attDate');
         if (dateInput) dateInput.value = new Date().toISOString().split('T')[0];
         updateSessionTotals();
+        openSecModal(els.modal);
     });
 
     els.addExtraBtn?.addEventListener('click', () => {
-        const authModal = document.getElementById('authModal');
-        if (authModal) authModal.classList.add('is-open');
-        document.getElementById('loginFormWrap')?.classList.add('hidden');
-        els.modal.classList.remove('hidden');
-        els.expModal.classList.add('hidden');
-        els.bonusModal?.classList.add('hidden');
-        
         document.getElementById('sessionItemsContainer').innerHTML = '';
+        renderQuickPresets();
         addSessionRow({ type: 'inyeccion', name: 'Ingreso Extra', pax: 1, price: 0 });
         document.getElementById('attModalTitle').textContent = 'NUEVO INGRESO EXTRA';
         const dateInput = document.getElementById('attDate');
         if (dateInput) dateInput.value = new Date().toISOString().split('T')[0];
         updateSessionTotals();
+        openSecModal(els.modal);
     });
 
     // Form: Match Session Submit
@@ -409,45 +471,26 @@ export const initSecretary = (api) => {
             alert('Algunas operaciones fallaron:\n' + errors.join('\n'));
         }
         if (successCount > 0) {
-            document.getElementById('authModal')?.classList.remove('is-open');
+            closeSecModal(els.modal);
             renderSecretaryDashboard(api, els);
             if (window.ui) window.ui.showToast('Registrado', `${successCount} movimiento(s) guardados en el libro.`, 'success');
         }
     });
 
-    // Transfer Funds Button
+    // Transfer Funds Button (independent modal)
     els.transferBtn?.addEventListener('click', () => {
-        const authModal = document.getElementById('authModal');
-        if (authModal) authModal.classList.add('is-open');
-        // Hide other forms inside the modal
-        document.getElementById('loginFormWrap')?.classList.add('hidden');
-        document.getElementById('registerFormWrap')?.classList.add('hidden');
-        els.modal?.classList.add('hidden');
-        els.bonusModal?.classList.add('hidden');
-        els.expModal?.classList.add('hidden');
-        els.editModal?.classList.add('hidden');
-        
-        els.transferModal?.classList.remove('hidden');
         els.transferForm?.reset();
+        openSecModal(els.transferModal);
     });
 
-    // Add Expense Button
+    // Add Expense Button (independent modal)
     els.addExpBtn?.addEventListener('click', () => {
-        const authModal = document.getElementById('authModal');
-        if (authModal) authModal.classList.add('is-open');
-        // Hide other forms inside the modal
-        document.getElementById('loginFormWrap')?.classList.add('hidden');
-        els.modal.classList.add('hidden');
-        els.bonusModal?.classList.add('hidden');
-        els.editModal?.classList.add('hidden');
-        els.transferModal?.classList.add('hidden');
-        
-        els.expModal.classList.remove('hidden');
         document.getElementById('expenseItemsContainer').innerHTML = '';
         addExpenseRow();
         const dateInput = document.getElementById('expDate');
         if (dateInput) dateInput.value = new Date().toISOString().split('T')[0];
         updateExpenseTotals();
+        openSecModal(els.expModal);
     });
 
     els.expForm?.addEventListener('submit', async (e) => {
@@ -497,7 +540,7 @@ export const initSecretary = (api) => {
             alert('Error al guardar gastos:\n' + errors.join('\n'));
         }
         if (successCount > 0) {
-            document.getElementById('authModal')?.classList.remove('is-open');
+            closeSecModal(els.expModal);
             renderSecretaryDashboard(api, els);
             if (window.ui) window.ui.showToast('Gastos Guardados', `${successCount} línea(s) registradas de forma atómica.`, 'success');
         } else if (errors.length === 0) {
@@ -525,7 +568,7 @@ export const initSecretary = (api) => {
                 alert('Error al transferir fondos: ' + error.message);
                 return;
             }
-            document.getElementById('authModal')?.classList.remove('is-open');
+            closeSecModal(els.transferModal);
             renderSecretaryDashboard(api, els);
             if (window.ui) window.ui.showToast('Transferencia Completada', 'Par atómico registrado en el libro.', 'success');
         } catch (err) {
@@ -536,18 +579,21 @@ export const initSecretary = (api) => {
         }
     });
 
-    // Add Bono Button
+    // Live calculation of €/session in Bono modal
+    const updateBonusPricePerSession = () => {
+        const s = parseInt(document.getElementById('bonusSessions')?.value, 10) || 1;
+        const p = parseFloat(document.getElementById('bonusPrice')?.value) || 0;
+        const out = document.getElementById('bonusPricePerSession');
+        if (out) out.textContent = (p / s).toFixed(2);
+    };
+    document.getElementById('bonusSessions')?.addEventListener('input', updateBonusPricePerSession);
+    document.getElementById('bonusPrice')?.addEventListener('input', updateBonusPricePerSession);
+
+    // Add Bono Button (independent modal)
     els.addBonoBtn?.addEventListener('click', () => {
-        const authModal = document.getElementById('authModal');
-        if (authModal) authModal.classList.add('is-open');
-        document.getElementById('loginFormWrap')?.classList.add('hidden');
-        document.getElementById('registerFormWrap')?.classList.add('hidden');
-        els.bonusModal?.classList.remove('hidden');
-        els.modal?.classList.add('hidden');
-        els.expModal?.classList.add('hidden');
-        els.editModal?.classList.add('hidden');
-        els.transferModal?.classList.add('hidden');
         els.bonusForm?.reset();
+        updateBonusPricePerSession();
+        openSecModal(els.bonusModal);
     });
 
     els.bonusForm?.addEventListener('submit', async (e) => {
@@ -556,7 +602,7 @@ export const initSecretary = (api) => {
         const priceTotal = parseFloat(document.getElementById('bonusPrice').value);
         const players = parseInt(document.getElementById('bonusPlayers')?.value) || 1;
         const label = document.getElementById('bonusName').value.trim();
-        const accountCode = 'bank';
+        const accountCode = toAccountCode(document.getElementById('bonusPaymentMethod')?.value || 'banco');
 
         if (!label || !totalSessions || totalSessions <= 0 || isNaN(priceTotal) || priceTotal < 0) {
             alert('Revisa el nombre, las sesiones y el precio total del bono.');
@@ -573,7 +619,7 @@ export const initSecretary = (api) => {
                 alert('Error al crear el bono: ' + error.message);
                 return;
             }
-            document.getElementById('authModal')?.classList.remove('is-open');
+            closeSecModal(els.bonusModal);
             renderSecretaryDashboard(api, els);
             if (window.ui) window.ui.showToast('Bono Creado', 'Registrado sin caducidad (reconocimiento al consumo).', 'success');
         } finally {
