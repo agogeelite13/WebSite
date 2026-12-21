@@ -209,6 +209,60 @@ export const api = {
         if (error) console.error('RPC confirm_match_attendance Error:', error.message);
         return { data, error };
     },
+    async getActiveMatchesV2() {
+        const { data, error } = await supabase
+            .from('matches')
+            .select('*')
+            .eq('status', 'active')
+            .order('match_date', { ascending: false });
+        if (error) {
+            console.warn('Supabase getActiveMatchesV2:', error.message);
+            return [];
+        }
+        return data || [];
+    },
+    async enrollInMatchV2(matchId, gear = 'own') {
+        const { data, error } = await supabase.rpc('enroll_in_match_v2', {
+            p_match_id: matchId,
+            p_gear: gear
+        });
+        if (error) console.error('RPC enroll_in_match_v2 Error:', error.message);
+        return { data, error };
+    },
+    async confirmMatchRegistrationV2(registrationId) {
+        const { data, error } = await supabase.rpc('confirm_match_registration_v2', {
+            p_registration_id: registrationId
+        });
+        if (error) console.error('RPC confirm_match_registration_v2 Error:', error.message);
+        return { data, error };
+    },
+    async checkInUserByQrV2(matchId, userId) {
+        const { data, error } = await supabase.rpc('check_in_user_by_qr_v2', {
+            p_match_id: matchId,
+            p_user_id: userId
+        });
+        if (error) console.error('RPC check_in_user_by_qr_v2 Error:', error.message);
+        return { data, error };
+    },
+    async grantMissionObjectiveXpV2(matchId, userId, objectiveKey, note = null) {
+        const { data, error } = await supabase.rpc('grant_mission_objective_xp_v2', {
+            p_match_id: matchId,
+            p_user_id: userId,
+            p_objective_key: objectiveKey,
+            p_note: note
+        });
+        if (error) console.error('RPC grant_mission_objective_xp_v2 Error:', error.message);
+        return { data, error };
+    },
+    async addCommentWithXpV2({ matchId = null, photoId = null, body }) {
+        const { data, error } = await supabase.rpc('add_comment_with_xp_v2', {
+            p_match_id: matchId,
+            p_photo_id: photoId,
+            p_body: body
+        });
+        if (error) console.error('RPC add_comment_with_xp_v2 Error:', error.message);
+        return { data, error };
+    },
     async recordIncomeMovementV2(payload) {
         const { data, error } = await supabase.rpc('record_income_movement', {
             p_account_code: payload.accountCode,

@@ -941,12 +941,35 @@ const initAdminScanner = () => {
             return;
         }
 
-        // Registrar inscripción real (4 args exactos; el bug del 5º arg queda corregido)
+        const opLabel = operator.callsign || operator.name || '';
+        const matchesV2 = api.getActiveMatchesV2 ? await api.getActiveMatchesV2() : [];
+        const activeMatch = matchesV2.find(m => m.legacy_sun_key === sunKey || m.match_date === sunKey);
+
+        if (activeMatch && api.checkInUserByQrV2) {
+            const { data, error } = await api.checkInUserByQrV2(activeMatch.id, currentScannedUserId);
+            if (error) {
+                ui.showToast('Error Check-in', error.message || 'No se pudo verificar la asistencia.', 'error');
+                return;
+            }
+            if (data?.already_attended) {
+                ui.showToast('Ya registrado', `${opLabel} ya tenía asistencia verificada en esta partida (0 XP extra).`, 'info');
+            } else {
+                const xp = Number(data?.xp_granted || 0);
+                const xpMsg = xp > 0 ? ` (+${xp} XP)` : '';
+                ui.showToast('Check-in verificado', `Asistencia confirmada para ${opLabel}${xpMsg}.`, 'success');
+            }
+            scannerResult.classList.add('hidden');
+            refreshData();
+            startBtn.disabled = false;
+            startBtn.click();
+            return;
+        }
+
+        // Compatibilidad temporal si aún no existe partida en tabla matches para este sunKey
         const success = await api.enroll(sunKey, currentScannedUserId, operator.email || 'qr-checkin', operator.gear || 'own');
 
         if (success) {
-            // No se concede XP arbitrario ni se afirma "+1 XP" hasta que xp_rules sea aprobado
-            ui.showToast('Check-in', `Operador ${operator.callsign || operator.name || ''} registrado en la partida.`, 'success');
+            ui.showToast('Check-in', `Operador ${opLabel} inscrito (sin XP hasta crear la partida V2 y verificar check-in).`, 'success');
             scannerResult.classList.add('hidden');
             refreshData();
             startBtn.disabled = false;
