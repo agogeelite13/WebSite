@@ -8,6 +8,7 @@ import * as profile from './js/profile.js';
 import * as admin from './js/admin.js';
 import * as secretary from './js/secretary.js';
 import { initBackground } from './js/background.js';
+import { escapeHTML } from './js/utils.js';
 
 // 1. GLOBAL STATE
 let supabase = null;
@@ -581,7 +582,7 @@ const renderActiveMission = async () => {
 const renderVoting = async () => {
     const sunKey = getNextSundayKey();
     const votes = await api.getVotes(sunKey);
-    const userVote = userProfile ? votes[userProfile.email] : null;
+    const userVote = userProfile ? (votes[userProfile.email] || votes[userProfile.id]) : null;
     const opt = document.getElementById('votingOptions');
     const res = document.getElementById('votingResults');
     const list = document.getElementById('resultsList');
@@ -770,7 +771,7 @@ const showMissionDetails = async (dateKey) => {
                         ${usersEnrolled.length > 0 ? 
                             usersEnrolled.map(e => `
                                 <li style="font-size:0.8rem; color:var(--white); display:flex; justify-content:space-between; align-items:center;">
-                                    <span><i class="fas fa-user-shield" style="color:var(--bronze); margin-right:8px;"></i> ${(e.callsign || e.guest_name || (e.user_email ? e.user_email.split('@')[0] : 'OPERADOR')).toUpperCase()}</span>
+                                    <span><i class="fas fa-user-shield" style="color:var(--bronze); margin-right:8px;"></i> ${escapeHTML((e.callsign || e.guest_name || (e.user_email ? e.user_email.split('@')[0] : 'OPERADOR')).toUpperCase())}</span>
                                     <span style="font-size:0.6rem; opacity:0.6;">${e.gear === 'rent' ? 'ALQUILER' : 'PROPIO'}</span>
                                 </li>
                             `).join('') : 
@@ -926,20 +927,26 @@ const initAdminScanner = () => {
 
     confirmBtn.addEventListener('click', async () => {
         if (!currentScannedUserId) return;
-        
-        // Use the existing manual enrollment logic but with ID + attended flag
+
         const sunKey = getNextSundayKey();
         const operator = await api.getProfile(currentScannedUserId);
-        const success = await api.enroll(sunKey, currentScannedUserId, operator?.email || 'qr-checkin', 'own', true);
-        
+        if (!operator) {
+            ui.showToast('Error', 'Operador no encontrado.', 'error');
+            return;
+        }
+
+        // Registrar inscripción real (4 args exactos; el bug del 5º arg queda corregido)
+        const success = await api.enroll(sunKey, currentScannedUserId, operator.email || 'qr-checkin', operator.gear || 'own');
+
         if (success) {
-            ui.showToast('Check-in', 'Asistencia confirmada (+1 XP).', 'success');
+            // No se concede XP arbitrario ni se afirma "+1 XP" hasta que xp_rules sea aprobado
+            ui.showToast('Check-in', `Operador ${operator.callsign || operator.name || ''} registrado en la partida.`, 'success');
             scannerResult.classList.add('hidden');
-            // Refresh admin view if possible
             refreshData();
-            // Restart scanner
             startBtn.disabled = false;
-            startBtn.click(); 
+            startBtn.click();
+        } else {
+            ui.showToast('Error', 'No se pudo registrar el check-in.', 'error');
         }
     });
 
@@ -998,8 +1005,8 @@ const initNotifications = () => {
             });
         }
 
-        // 2. XP Milestone
-        if (userProfile && userProfile.xp >= 10 && lastCheck < new Date()) {
+        // 2. XP Milestone (corregido: usar campo real `exp` en lugar de `xp`)
+        if (userProfile && (userProfile.exp || 0) >= 10 && lastCheck < new Date()) {
             notifications.push({
                 id: 'xp_milestone',
                 icon: 'fa-medal',
@@ -1039,9 +1046,9 @@ const initNotifications = () => {
             <div class="notif-item unread">
                 <div class="notif-icon"><i class="fas ${n.icon}"></i></div>
                 <div class="notif-content">
-                    <div class="notif-title">${n.title}</div>
-                    <div class="notif-body">${n.body}</div>
-                    <div class="notif-time">${n.time}</div>
+                    <div class="notif-title">${escapeHTML(n.title)}</div>
+                    <div class="notif-body">${escapeHTML(n.body)}</div>
+                    <div class="notif-time">${escapeHTML(n.time)}</div>
                 </div>
             </div>
         `).join('');

@@ -30,7 +30,7 @@ export const api = {
         return data || null;
     },
     async deletePhoto(id) {
-        const { error } = await supabase.from('photos').delete().eq('id', id);
+        const { error } = await supabase.from('community_photos').delete().eq('id', id);
         return !error;
     },
 
@@ -131,21 +131,41 @@ export const api = {
         const { error } = await supabase.from('group_bonuses').delete().eq('id', bonusId);
         return !error;
     },
-    async syncToSheets(record, type = 'attendance') {
-        const DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbzMVnIleBd4QxemWy8Qsrb7ZdqjPULzmzOQ2TLWrKxzWKtD1q2sOYuoEt3r1DsAKC8K/exec';
-        const SHEETS_WEBAPP_URL = localStorage.getItem('sec_sheets_url') || DEFAULT_URL;
-        if (!SHEETS_WEBAPP_URL) return { ok: false, msg: 'URL no configurada' };
-        try {
-            await fetch(SHEETS_WEBAPP_URL, {
-                method: 'POST',
-                mode: 'no-cors',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(record)
-            });
-            return { ok: true };
-        } catch (e) {
-            return { ok: false, msg: e.message };
+    // --- NEW ARCHITECTURE RPC WRAPPERS ---
+    async createAccountTransferV2(fromAccount, toAccount, amount, note = null, date = undefined) {
+        const { data, error } = await supabase.rpc('create_account_transfer', {
+            p_from_account: fromAccount,
+            p_to_account: toAccount,
+            p_amount: amount,
+            p_note: note,
+            p_date: date || new Date().toISOString().split('T')[0]
+        });
+        if (error) console.error('RPC create_account_transfer Error:', error.message);
+        return { data, error };
+    },
+    async getFinancialSummaryV2(year, month) {
+        const { data, error } = await supabase.rpc('get_financial_summary', {
+            p_year: year,
+            p_month: month
+        });
+        if (error) {
+            console.warn('RPC get_financial_summary:', error.message);
+            return null;
         }
+        return data;
+    },
+    async confirmMatchAttendanceV2(registrationId, method = 'manual') {
+        const { data, error } = await supabase.rpc('confirm_match_attendance', {
+            p_registration_id: registrationId,
+            p_method: method
+        });
+        if (error) console.error('RPC confirm_match_attendance Error:', error.message);
+        return { data, error };
+    },
+    async syncToSheets() {
+        // Sincronización automática Google Sheets (no-cors) retirada por decisión aprobada.
+        // Usar exportación CSV bajo demanda desde Secretaría.
+        return { ok: false, deprecated: true };
     },
     async getUsers() {
         const { data: sessionData } = await supabase.auth.getSession();
@@ -233,7 +253,9 @@ export const api = {
         return !error;
     },
     async getClans() {
-        const { data } = await supabase.from('clans').select('*');
+        const { data: sessionData } = await supabase.auth.getSession();
+        const cols = sessionData?.session ? '*' : 'id, name, leader_id, level, created_at';
+        const { data } = await supabase.from('clans').select(cols);
         return data || [];
     },
     async createClan(name, leaderId, leaderEmail) {
@@ -241,9 +263,14 @@ export const api = {
         return !error;
     },
     async getVotes(sunKey) {
-        const { data } = await supabase.from('votes').select('*').eq('sun_key', sunKey);
+        const { data: sessionData } = await supabase.auth.getSession();
+        const cols = sessionData?.session ? '*' : 'id, sun_key, user_id, mode';
+        const { data } = await supabase.from('votes').select(cols).eq('sun_key', sunKey);
         const votesObj = {};
-        data?.forEach(v => votesObj[v.user_email] = v.mode);
+        data?.forEach(v => {
+            const key = v.user_email || v.user_id;
+            if (key) votesObj[key] = v.mode;
+        });
         return votesObj;
     },
     async castVote(sunKey, userId, email, mode) {
@@ -448,7 +475,8 @@ export const api = {
     },
     async addRespect(photoId) {
         try {
-            const { data } = await supabase.from('community_photos').select('respects').eq('id', photoId).single();
+            const { data, error: readErr } = await supabase.from('community_photos').select('respects').eq('id', photoId).single();
+            if (readErr) return false;
             const newRespects = (data?.respects || 0) + 1;
             const { error } = await supabase.from('community_photos').update({ respects: newRespects }).eq('id', photoId);
             return !error;
@@ -456,25 +484,6 @@ export const api = {
             console.error('Respect error:', err);
             return false;
         }
-    },
-    async uploadCommunityPhoto(userId, file, caption) {
-        const fileExt = file.name.split('.').pop();
-        const fileName = `op_${userId}_${Date.now()}.${fileExt}`;
-        const { data: uploadData, error: uploadError } = await supabase.storage.from('community_photos').upload(fileName, file);
-        if (uploadError) throw uploadError;
-        
-        const { data: urlData } = supabase.storage.from('community_photos').getPublicUrl(fileName);
-        
-        const { error: dbError } = await supabase.from('community_photos').insert({
-            user_id: userId,
-            image_url: urlData.publicUrl,
-            caption: caption,
-            status: 'pending',
-            respects: 0
-        });
-        
-        if (dbError) throw dbError;
-        return true;
     },
 
     // --- SOCIAL SYSTEM ---

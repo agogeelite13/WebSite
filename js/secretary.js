@@ -4,11 +4,20 @@
  * v2 - Bono fix + Cartera/Banco separation
  */
 
-let activeBonosData = [];
+import { escapeHTML, downloadCSV } from './utils.js';
 
-// Saldos iniciales (anteriores al sistema digital)
-const INITIAL_BALANCE_EFECTIVO = 856.25;
-const INITIAL_BALANCE_BANCO = 657.81;
+let activeBonosData = [];
+let cachedAttendanceLogs = [];
+let cachedExpenseLogs = [];
+
+// Saldos iniciales configurables (compatibilidad hasta activar backfill de account_movements)
+const getInitialBalance = (key, fallback) => {
+    const raw = localStorage.getItem(key);
+    const parsed = raw !== null ? Number(raw) : NaN;
+    return Number.isFinite(parsed) ? parsed : fallback;
+};
+const INITIAL_BALANCE_EFECTIVO = getInitialBalance('agoge_opening_cash', 856.25);
+const INITIAL_BALANCE_BANCO = getInitialBalance('agoge_opening_bank', 657.81);
 
 export const initSecretary = (api) => {
     if (window._secretaryInitialized) return;
@@ -289,6 +298,27 @@ export const initSecretary = (api) => {
 
     document.getElementById('addExpRowBtn')?.addEventListener('click', () => addExpenseRow());
 
+    // Exportación CSV bajo demanda (sustituye Google Sheets no-cors)
+    document.getElementById('exportAttendanceCSVBtn')?.addEventListener('click', () => {
+        if (cachedAttendanceLogs.length === 0) return alert('No hay registros de ingresos para exportar.');
+        const headers = ['Fecha', 'Tipo', 'Concepto', 'Jugadores', 'Total (EUR)', 'Precio/Pax', 'Metodo Pago'];
+        const rows = cachedAttendanceLogs.map(l => [
+            l.date || '', l.type || '', l.name || '', l.players || 0,
+            Number(l.total_price || 0).toFixed(2), Number(l.price_per_pax || 0).toFixed(2), l.payment_method || ''
+        ]);
+        downloadCSV(`agoge_ingresos_${new Date().toISOString().split('T')[0]}.csv`, headers, rows);
+    });
+
+    document.getElementById('exportExpensesCSVBtn')?.addEventListener('click', () => {
+        if (cachedExpenseLogs.length === 0) return alert('No hay gastos para exportar.');
+        const headers = ['Fecha', 'Categoria', 'Concepto', 'Importe (EUR)', 'Metodo Pago'];
+        const rows = cachedExpenseLogs.map(e => [
+            e.date || '', e.category || '', e.concept || '',
+            Number(e.amount || 0).toFixed(2), e.payment_method || ''
+        ]);
+        downloadCSV(`agoge_gastos_${new Date().toISOString().split('T')[0]}.csv`, headers, rows);
+    });
+
     // Add Attendance Button (Now "Match" button)
     els.addBtn?.addEventListener('click', () => {
         const authModal = document.getElementById('authModal');
@@ -367,7 +397,6 @@ export const initSecretary = (api) => {
                 payment_method: payment
             };
             if (await api.saveAttendanceLog(logData)) {
-                await api.syncToSheets(logData, 'attendance');
                 successCount++;
             }
         }
@@ -436,7 +465,6 @@ export const initSecretary = (api) => {
             try {
                 const success = await api.saveExpenseLog(data);
                 if (success) {
-                    await api.syncToSheets(data, 'expenses');
                     successCount++;
                 }
             } catch (err) {
@@ -723,7 +751,9 @@ export const renderSecretaryDashboard = async (api, els) => {
     const logs = await api.getAttendanceLogs();
     const expenses = await api.getExpenseLogs();
     const bonos = await api.getGroupBonuses ? await api.getGroupBonuses() : [];
-    activeBonosData = bonos.filter(b => b.is_active); 
+    activeBonosData = bonos.filter(b => b.is_active);
+    cachedAttendanceLogs = logs || [];
+    cachedExpenseLogs = expenses || [];
 
     if (!logs || !expenses) return;
 
@@ -871,8 +901,8 @@ export const renderSecretaryDashboard = async (api, els) => {
                             <tbody>
                                 ${g.items.map(item => `
                                     <tr>
-                                        <td><span class="sec-type-badge sec-type-badge--${item.type}" style="font-size:0.55rem;">${item.type.toUpperCase()}</span></td>
-                                        <td style="text-align:left;">${item.name}</td>
+                                        <td><span class="sec-type-badge sec-type-badge--${escapeHTML(item.type)}" style="font-size:0.55rem;">${escapeHTML((item.type || '').toUpperCase())}</span></td>
+                                        <td style="text-align:left;">${escapeHTML(item.name)}</td>
                                         <td>${item.players}</td>
                                         <td>${item.total_price.toFixed(2)} €</td>
                                         <td><span style="font-size:0.6rem; color:var(--text-muted);">${item.payment_method === 'banco' ? '<i class="fas fa-university"></i>' : '<i class="fas fa-money-bill-wave"></i>'}</span></td>
@@ -898,9 +928,9 @@ export const renderSecretaryDashboard = async (api, els) => {
         const date = e.date || '';
         return `
         <tr>
-            <td data-label="Fecha" style="font-family:monospace; font-size:0.7rem;">${date}</td>
-            <td data-label="Cat."><span class="sec-type-badge sec-type-badge--${cat}">${cat.toUpperCase()}</span></td>
-            <td data-label="Concepto" style="font-weight:bold;">${concept}</td>
+            <td data-label="Fecha" style="font-family:monospace; font-size:0.7rem;">${escapeHTML(date)}</td>
+            <td data-label="Cat."><span class="sec-type-badge sec-type-badge--${escapeHTML(cat)}">${escapeHTML(cat.toUpperCase())}</span></td>
+            <td data-label="Concepto" style="font-weight:bold;">${escapeHTML(concept)}</td>
             <td data-label="Importe" style="color:var(--blood-light);">${amt.toFixed(2)} €</td>
             <td data-label="Pago" style="font-size:0.8rem; color:var(--text-muted);">${e.payment_method === 'banco' ? '<i class="fas fa-university"></i>' : '<i class="fas fa-money-bill-wave"></i>'}</td>
             <td data-label="Acción">
@@ -915,7 +945,7 @@ export const renderSecretaryDashboard = async (api, els) => {
     if (els.bonosList) {
         els.bonosList.innerHTML = bonos.length > 0 ? bonos.map(b => `
             <tr style="opacity: ${b.is_active ? '1' : '0.5'};">
-                <td style="font-weight:bold; color:var(--gold);">${b.group_name} <span style="font-size:0.65rem; color:var(--text-muted);">(${b.players || 1} pax)</span></td>
+                <td style="font-weight:bold; color:var(--gold);">${escapeHTML(b.group_name)} <span style="font-size:0.65rem; color:var(--text-muted);">(${b.players || 1} pax)</span></td>
                 <td style="font-family:monospace; font-weight:bold; color:${b.is_active ? 'var(--bronze-light)' : '#888'};">${b.sessions_used} / ${b.total_sessions}</td>
                 <td>${b.price_total.toFixed(2)} € <span style="font-size:0.7rem; color:var(--bronze-light);">(${b.price_per_session.toFixed(2)}€/s)</span></td>
                 <td><span class="sec-type-badge ${b.is_active ? 'sec-type-badge--grupo' : 'sec-type-badge--individual'}">${b.is_active ? 'ACTIVO' : 'AGOTADO'}</span></td>
