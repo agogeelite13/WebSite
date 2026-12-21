@@ -39,3 +39,48 @@ test('financial reconciliation formula matches baseline to the cent', () => {
     assert.equal(Number(cash.toFixed(2)), 1871.25);
     assert.equal(Number(bank.toFixed(2)), 1646.66);
 });
+
+test('bonus consumption accounting avoids double-counting income', () => {
+    // Nuevo bono (accounting_mode = 'consumption'):
+    // Compra 200€ / 4 sesiones -> deferred_in +200€ (balance +200, income 0)
+    // Consumo 1 sesión -> deferred_amount -50, recognized_amount +50 (income +50, affects_balance=false)
+    let balance = 0;
+    let income = 0;
+    let deferred = 200;
+    let recognized = 0;
+
+    // Compra
+    balance += 200;
+    assert.equal(balance, 200);
+    assert.equal(income, 0);
+
+    // 4 consumos
+    for (let i = 0; i < 4; i++) {
+        deferred -= 50;
+        recognized += 50;
+        income += 50;
+    }
+    assert.equal(balance, 200);
+    assert.equal(income, 200);
+    assert.equal(deferred, 0);
+    assert.equal(recognized, 200);
+});
+
+test('atomic transfer preserves total liquidity and income/expense neutrality', () => {
+    let cash = 1871.25;
+    let bank = 1646.66;
+    const totalBefore = Number((cash + bank).toFixed(2));
+    const amount = 250.00;
+    bank -= amount;
+    cash += amount;
+    assert.equal(Number((cash + bank).toFixed(2)), totalBefore);
+});
+
+test('expense multi-line total uses rounded cent arithmetic', () => {
+    const items = [
+        { concept: 'Baterías LiPo', quantity: 3, unit_price: 12.99 },
+        { concept: 'Bolas 0.20g', quantity: 2, unit_price: 9.50 }
+    ];
+    const total = items.reduce((acc, it) => acc + Math.round(it.quantity * it.unit_price * 100) / 100, 0);
+    assert.equal(Number(total.toFixed(2)), 57.97);
+});

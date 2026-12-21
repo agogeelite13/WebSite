@@ -139,14 +139,52 @@ export const initActiveNav = () => {
 export const initContactForm = () => {
     const form = document.querySelector('.contact-form');
     if (!form) return;
-    form.addEventListener('submit', e => {
+    form.addEventListener('submit', async (e) => {
         e.preventDefault();
         const btn = form.querySelector('button[type="submit"]');
         const orig = btn.textContent;
-        btn.textContent = 'Mensaje enviado ✓';
+
+        const missionType = form.querySelector('#tipoMision')?.value || 'consulta';
+        const name = form.querySelector('#name')?.value.trim() || '';
+        const email = form.querySelector('#email')?.value.trim() || '';
+        const message = form.querySelector('#message')?.value.trim() || '';
+
+        if (name.length < 2 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || message.length < 5) {
+            showToast('Datos incompletos', 'Revisa tu nombre, email y mensaje antes de enviar.', 'warning');
+            return;
+        }
+
         btn.disabled = true;
-        btn.classList.add('btn--sent');
-        setTimeout(() => { btn.textContent = orig; btn.disabled = false; btn.classList.remove('btn--sent'); form.reset(); }, 3500);
+        btn.textContent = 'Enviando...';
+
+        try {
+            const apiClient = window._api_instance;
+            if (!apiClient?.submitContactMessageV2) {
+                throw new Error('Servicio de contacto no disponible.');
+            }
+            const { error } = await apiClient.submitContactMessageV2({
+                missionType, name, email, message
+            });
+            if (error) {
+                showToast('Error al enviar', error.message || 'No se pudo registrar tu mensaje.', 'error');
+                btn.textContent = orig;
+                btn.disabled = false;
+                return;
+            }
+            btn.textContent = 'Mensaje enviado ✓';
+            btn.classList.add('btn--sent');
+            showToast('Mensaje enviado', 'Hemos recibido tu solicitud correctamente.', 'success');
+            setTimeout(() => {
+                btn.textContent = orig;
+                btn.disabled = false;
+                btn.classList.remove('btn--sent');
+                form.reset();
+            }, 3500);
+        } catch (err) {
+            showToast('Error al enviar', err.message || 'Inténtalo de nuevo más tarde.', 'error');
+            btn.textContent = orig;
+            btn.disabled = false;
+        }
     });
 };
 

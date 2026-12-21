@@ -333,8 +333,6 @@ export const attachAdminGlobals = (api, nextSundayKey) => {
         configBtn.addEventListener('click', () => {
             configModal.classList.add('is-open');
             if (sheetsUrlInput) sheetsUrlInput.value = localStorage.getItem('sec_sheets_url') || '';
-            const geminiInput = document.getElementById('aiGeminiKeyModal');
-            if (geminiInput) geminiInput.value = localStorage.getItem('agoge_gemini_key') || '';
         });
         
         document.getElementById('configModalClose')?.addEventListener('click', () => {
@@ -346,13 +344,9 @@ export const attachAdminGlobals = (api, nextSundayKey) => {
     }
 
     saveConfigBtn?.addEventListener('click', () => {
-        const url = sheetsUrlInput?.value.trim();
-        const geminiKey = document.getElementById('aiGeminiKeyModal')?.value.trim();
-        
-        if (url) localStorage.setItem('sec_sheets_url', url);
-        if (geminiKey) localStorage.setItem('agoge_gemini_key', geminiKey);
-        
-        alert('Configuración guardada correctamente.');
+        // Eliminar cualquier clave Gemini antigua almacenada en navegador
+        localStorage.removeItem('agoge_gemini_key');
+        alert('Configuración guardada correctamente. La clave de IA se gestiona de forma segura en Supabase Secrets.');
         configModal?.classList.remove('is-open');
     });
 };
@@ -547,16 +541,13 @@ export const setupAIConfig = (api, nextSundayKey) => {
     if (!aiGenerateBtn) return;
 
     aiGenerateBtn.onclick = async () => {
-        const key = localStorage.getItem('agoge_gemini_key');
-        if (!key) {
-            alert('Por favor, configura primero tu Google Gemini API Key en el panel de CONFIGURACIÓN (icono engranaje).');
-            return;
-        }
+        // Limpiar cualquier clave heredada del cliente
+        localStorage.removeItem('agoge_gemini_key');
 
         aiGenerateBtn.disabled = true;
         aiGenerateBtn.textContent = '🧠 IA PENSANDO...';
 
-        const mission = await api.generateMissionWithGemini(key);
+        const mission = await api.generateOpordViaEdge();
         if (mission) {
             document.getElementById('confSituation').value = mission.title_loc || '';
             document.getElementById('confMission').value = mission.objective || '';

@@ -162,6 +162,93 @@ export const api = {
         if (error) console.error('RPC confirm_match_attendance Error:', error.message);
         return { data, error };
     },
+    async recordIncomeMovementV2(payload) {
+        const { data, error } = await supabase.rpc('record_income_movement', {
+            p_account_code: payload.accountCode,
+            p_amount: payload.amount,
+            p_movement_date: payload.date,
+            p_source_type: payload.sourceType || 'manual_income',
+            p_note: payload.note || '',
+            p_idempotency_key: payload.idempotencyKey,
+            p_payer_name: payload.payerName || null,
+            p_payer_user_id: payload.payerUserId || null,
+            p_registration_id: payload.registrationId || null
+        });
+        if (error) console.error('RPC record_income_movement Error:', error.message);
+        return { data, error };
+    },
+    async recordExpenseWithItemsV2(payload) {
+        const { data, error } = await supabase.rpc('record_expense_with_items', {
+            p_account_code: payload.accountCode,
+            p_expense_date: payload.date,
+            p_items: payload.items,
+            p_note: payload.note || null,
+            p_idempotency_key: payload.idempotencyKey || null
+        });
+        if (error) console.error('RPC record_expense_with_items Error:', error.message);
+        return { data, error };
+    },
+    async voidAccountMovementV2(movementId, reason) {
+        const { data, error } = await supabase.rpc('void_account_movement', {
+            p_movement_id: movementId,
+            p_reason: reason
+        });
+        if (error) console.error('RPC void_account_movement Error:', error.message);
+        return { data, error };
+    },
+    async createBonusPurchaseV2(payload) {
+        const { data, error } = await supabase.rpc('create_bonus_purchase', {
+            p_label: payload.label,
+            p_total_sessions: payload.totalSessions,
+            p_players: payload.players || 1,
+            p_price_total: payload.priceTotal,
+            p_account_code: payload.accountCode,
+            p_owner_user_id: payload.ownerUserId || null
+        });
+        if (error) console.error('RPC create_bonus_purchase Error:', error.message);
+        return { data, error };
+    },
+    async consumeBonusSessionV2(bonusId, registrationId = null, accountCode = 'bank', note = null) {
+        const { data, error } = await supabase.rpc('consume_bonus_session', {
+            p_bonus_id: bonusId,
+            p_registration_id: registrationId,
+            p_account_code: accountCode,
+            p_note: note
+        });
+        if (error) console.error('RPC consume_bonus_session Error:', error.message);
+        return { data, error };
+    },
+    async grantXpEventV2(payload) {
+        const { data, error } = await supabase.rpc('grant_xp_event', {
+            p_user_id: payload.userId,
+            p_reason_code: payload.reasonCode,
+            p_idempotency_key: payload.idempotencyKey,
+            p_match_id: payload.matchId || null,
+            p_note: payload.note || null
+        });
+        if (error) console.warn('RPC grant_xp_event:', error.message);
+        return { data, error };
+    },
+    async submitContactMessageV2(payload) {
+        const { data, error } = await supabase.rpc('submit_contact_message', {
+            p_mission_type: payload.missionType || 'consulta',
+            p_name: payload.name,
+            p_email: payload.email,
+            p_message: payload.message
+        });
+        if (error) console.error('RPC submit_contact_message Error:', error.message);
+        return { data, error };
+    },
+    async generateOpordViaEdge() {
+        const { data, error } = await supabase.functions.invoke('generate-opord', {
+            body: {}
+        });
+        if (error) {
+            console.error('Edge Function generate-opord Error:', error.message);
+            return null;
+        }
+        return data;
+    },
     async syncToSheets() {
         // Sincronización automática Google Sheets (no-cors) retirada por decisión aprobada.
         // Usar exportación CSV bajo demanda desde Secretaría.

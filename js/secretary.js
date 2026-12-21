@@ -840,32 +840,43 @@ export const renderSecretaryDashboard = async (api, els) => {
     const newEfectivo = logs.filter(l => l.payment_method === 'efectivo').reduce((sum, l) => sum + (parseFloat(l.total_price) || 0), 0);
     const newBanco = logs.filter(l => l.payment_method === 'banco').reduce((sum, l) => sum + (parseFloat(l.total_price) || 0), 0);
     
+    // Transferencias y resumen desde el libro inmutable (account_movements) cuando RPC V2 está activa
+    const summaryV2 = api.getFinancialSummaryV2
+        ? await api.getFinancialSummaryV2(currentYear, currentMonth + 1)
+        : null;
+
     const transfers = await api.getFundTransfers ? await api.getFundTransfers() : [];
-    
-    // Gastos nuevos por método de pago para saldos de cartera y banco
     const newExpenseEfectivo = expenses.filter(e => e.payment_method === 'efectivo').reduce((sum, e) => sum + (parseFloat(e.amount) || 0), 0);
     const newExpenseBanco = expenses.filter(e => e.payment_method === 'banco').reduce((sum, e) => sum + (parseFloat(e.amount) || 0), 0);
-
-    // Transferencias
     const transferToEfectivo = transfers.filter(t => t.direction === 'banco_to_efectivo').reduce((sum, t) => sum + (parseFloat(t.amount) || 0), 0);
     const transferToBanco = transfers.filter(t => t.direction === 'efectivo_to_banco').reduce((sum, t) => sum + (parseFloat(t.amount) || 0), 0);
 
-    const walletBalance = INITIAL_BALANCE_EFECTIVO + newEfectivo - newExpenseEfectivo + transferToEfectivo - transferToBanco;
-    const bankBalance = INITIAL_BALANCE_BANCO + newBanco - newExpenseBanco + transferToBanco - transferToEfectivo;
+    const effIncomeMonth = summaryV2 ? Number(summaryV2.income_month) : incomeMonth;
+    const effExpenseMonth = summaryV2 ? Number(summaryV2.expense_month) : expenseMonth;
+    const effIncomeTotal = summaryV2 ? Number(summaryV2.income_total) : incomeTotal;
+    const effExpenseTotal = summaryV2 ? Number(summaryV2.expense_total) : expenseTotal;
+    const effNetMonth = effIncomeMonth - effExpenseMonth;
+    const effNetGlobal = effIncomeTotal - effExpenseTotal;
+    const walletBalance = summaryV2
+        ? Number(summaryV2.cash_balance)
+        : INITIAL_BALANCE_EFECTIVO + newEfectivo - newExpenseEfectivo + transferToEfectivo - transferToBanco;
+    const bankBalance = summaryV2
+        ? Number(summaryV2.bank_balance)
+        : INITIAL_BALANCE_BANCO + newBanco - newExpenseBanco + transferToBanco - transferToEfectivo;
 
     // Actualizar elementos en UI
     if (els.stats.day) els.stats.day.textContent = incomeDay.toFixed(2) + ' €';
-    if (els.stats.month) els.stats.month.textContent = incomeMonth.toFixed(2) + ' €';
-    if (els.stats.expMonth) els.stats.expMonth.textContent = expenseMonth.toFixed(2) + ' €';
-    if (els.stats.expTotal) els.stats.expTotal.textContent = expenseTotal.toFixed(2) + ' €';
+    if (els.stats.month) els.stats.month.textContent = effIncomeMonth.toFixed(2) + ' €';
+    if (els.stats.expMonth) els.stats.expMonth.textContent = effExpenseMonth.toFixed(2) + ' €';
+    if (els.stats.expTotal) els.stats.expTotal.textContent = effExpenseTotal.toFixed(2) + ' €';
     if (els.stats.netBalance) {
-        els.stats.netBalance.textContent = `${netMonth.toFixed(2)} €`;
-        els.stats.netBalance.style.color = netMonth >= 0 ? 'var(--gold)' : 'var(--blood-light)';
+        els.stats.netBalance.textContent = `${effNetMonth.toFixed(2)} €`;
+        els.stats.netBalance.style.color = effNetMonth >= 0 ? 'var(--gold)' : 'var(--blood-light)';
     }
-    if (els.stats.incomeTotal) els.stats.incomeTotal.textContent = incomeTotal.toFixed(2) + ' €';
+    if (els.stats.incomeTotal) els.stats.incomeTotal.textContent = effIncomeTotal.toFixed(2) + ' €';
     if (els.stats.balanceTotal) {
-        els.stats.balanceTotal.textContent = `${netGlobal.toFixed(2)} €`;
-        els.stats.balanceTotal.style.color = netGlobal >= 0 ? 'var(--gold)' : 'var(--blood-light)';
+        els.stats.balanceTotal.textContent = `${effNetGlobal.toFixed(2)} €`;
+        els.stats.balanceTotal.style.color = effNetGlobal >= 0 ? 'var(--gold)' : 'var(--blood-light)';
     }
     if (els.stats.walletTotal) els.stats.walletTotal.textContent = walletBalance.toFixed(2) + ' €';
     if (els.stats.bankTotal) els.stats.bankTotal.textContent = bankBalance.toFixed(2) + ' €';

@@ -841,6 +841,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // b. Supabase & Data Logic
     supabase = initSupabase();
+    window._api_instance = api;
     if (supabase) {
         // Auth UI Bindings
         setupAuthUI();
