@@ -26,7 +26,7 @@ SELECT
     'income',
     ROUND(a.total_price::numeric, 2),
     a.date::date,
-    (a.payment_method IN ('efectivo', 'banco')),
+    COALESCE(a.payment_method IN ('efectivo', 'banco'), false),
     CASE
         WHEN a.type = 'inyeccion' THEN 'manual_income'
         WHEN a.type = 'bono' OR a.name ILIKE '%[bono%' OR a.name ILIKE '%bono%' THEN 'legacy_bono_session'
@@ -83,7 +83,7 @@ SELECT
     'expense',
     ROUND(e.amount::numeric, 2),
     e.date::date,
-    (e.payment_method IN ('efectivo', 'banco')),
+    COALESCE(e.payment_method IN ('efectivo', 'banco'), false),
     'expense',
     e.id,
     'expense_logs',
