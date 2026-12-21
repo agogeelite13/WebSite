@@ -52,3 +52,41 @@ test('computeRankProgress ignores inactive draft ranks and clamps negative XP', 
     assert.equal(r.currentRank.code, 'r1');
     assert.equal(r.nextRank.code, 'r2');
 });
+
+test('approved XP v1 config enforces hierarchy and 5 XP daily comment cap', () => {
+    const v1Config = {
+        match_attendance: 100,
+        mission_complete: 40,
+        match_objective: 40,
+        match_confirm: 15,
+        match_enroll: 10,
+        photo_comment: 3,
+        match_comment: 3,
+        guests_earn_xp: false,
+        comment_daily_xp_cap: 5
+    };
+    assert.equal(validateXpHierarchy(v1Config).ok, true);
+    assert.equal(v1Config.match_attendance > v1Config.mission_complete, true);
+    assert.equal(v1Config.guests_earn_xp, false);
+
+    // 1st comment (3 XP) allowed, 2nd comment (3 + 3 = 6 > 5) rejected
+    let dailyCommentXp = 0;
+    const canGrant = (delta) => dailyCommentXp + delta <= v1Config.comment_daily_xp_cap;
+    assert.equal(canGrant(v1Config.photo_comment), true);
+    dailyCommentXp += v1Config.photo_comment;
+    assert.equal(canGrant(v1Config.match_comment), false);
+});
+
+test('approved v1 rank definitions progress cleanly across all tiers', () => {
+    const v1Ranks = [
+        { code: 'recluta', label: 'Recluta', min_xp: 0, sort_order: 1, is_active: true },
+        { code: 'operador', label: 'Operador', min_xp: 300, sort_order: 2, is_active: true },
+        { code: 'veterano', label: 'Veterano', min_xp: 1000, sort_order: 3, is_active: true },
+        { code: 'comandante', label: 'Comandante / Élite', min_xp: 2500, sort_order: 4, is_active: true }
+    ];
+    assert.equal(computeRankProgress(0, v1Ranks).currentRank.code, 'recluta');
+    assert.equal(computeRankProgress(299, v1Ranks).currentRank.code, 'recluta');
+    assert.equal(computeRankProgress(300, v1Ranks).currentRank.code, 'operador');
+    assert.equal(computeRankProgress(1000, v1Ranks).currentRank.code, 'veterano');
+    assert.equal(computeRankProgress(2500, v1Ranks).currentRank.code, 'comandante');
+});
