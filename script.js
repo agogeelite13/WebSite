@@ -7,6 +7,7 @@ import * as ui from './js/ui.js';
 import * as profile from './js/profile.js';
 import * as admin from './js/admin.js';
 import * as secretary from './js/secretary.js';
+import * as xpModule from './js/xp.js';
 import { initBackground } from './js/background.js';
 import { escapeHTML } from './js/utils.js';
 
@@ -119,6 +120,7 @@ const updateUI = async () => {
 
             profile.updateProfileView(userProfile, userLogs);
             profile.renderMedals(userProfile, enrollments, getNextSundayKey(), userLogs);
+            xpModule.loadPlayerXpPanel(api, userProfile.id);
         } else if (path.includes('admin.html')) {
             if (!hasAdminAccess) window.location.href = 'index.html';
             const sunKey = getNextSundayKey();
@@ -129,6 +131,9 @@ const updateUI = async () => {
             admin.attachAdminGlobals(api, sunKey);
             admin.applyPermissions(userProfile);
             secretary.initSecretary(api);
+            if (userProfile.role === 'admin' || userProfile.is_admin) {
+                xpModule.initAdminXpPanel(api);
+            }
 
             // Download Manifesto Listener
             document.getElementById('downloadManifestoBtn')?.addEventListener('click', () => {

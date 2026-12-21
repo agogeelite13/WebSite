@@ -1,4 +1,4 @@
-const CACHE_NAME = 'agoge-elite-v13';
+const CACHE_NAME = 'agoge-elite-v14';
 
 self.addEventListener('install', (event) => {
     self.skipWaiting();

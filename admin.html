@@ -368,6 +368,47 @@
                         </table>
                     </div>
                 </div>
+
+                <!-- XP & PROGRESSION ADMIN PANEL (SOLO ADMIN) -->
+                <div id="adminXpPanel" class="admin-panel hidden" style="margin-top: 30px;">
+                    <div class="admin-panel__header">
+                        <h2 class="admin-panel__title">SISTEMA DE EXPERIENCIA (XP) Y RANGOS</h2>
+                        <span class="sec-type-badge" style="color:var(--gold); border-color:var(--gold);">CONFIGURABLE · BORRADOR</span>
+                    </div>
+                    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap:20px; margin-bottom:20px;">
+                        <div>
+                            <h3 class="admin-section-title">REGLAS XP</h3>
+                            <div id="adminXpRulesList"></div>
+                        </div>
+                        <div>
+                            <h3 class="admin-section-title">DEFINICIÓN DE RANGOS</h3>
+                            <div id="adminRankDefsList"></div>
+                        </div>
+                        <div>
+                            <h3 class="admin-section-title">AJUSTE COMPENSATORIO AUDITADO</h3>
+                            <form id="xpAdjustForm" class="admin-manual-form">
+                                <select id="xpAdjustUser" class="form-input" style="margin-bottom:8px;" required></select>
+                                <input type="number" id="xpAdjustDelta" class="form-input" step="1" placeholder="Delta XP (ej: 50 o -25)" style="margin-bottom:8px;" required>
+                                <input type="text" id="xpAdjustReason" class="form-input" placeholder="Motivo obligatorio" style="margin-bottom:8px;" required>
+                                <button type="submit" class="btn btn--outline btn--full">REGISTRAR AJUSTE</button>
+                            </form>
+                        </div>
+                    </div>
+                    <h3 class="admin-section-title">AUDITORÍA DE EVENTOS XP (RECHAZADOS / DUPLICADOS / INACTIVOS)</h3>
+                    <div class="sec-table-wrap">
+                        <table class="leaderboard-table">
+                            <thead>
+                                <tr>
+                                    <th>FECHA</th>
+                                    <th>ACCIÓN</th>
+                                    <th>RESULTADO</th>
+                                    <th>DETALLE</th>
+                                </tr>
+                            </thead>
+                            <tbody id="adminXpEventsLog"></tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
         </div>
     </main>
@@ -631,6 +672,6 @@
         </div>
     </footer>
 
-    <script type="module" src="script.js?v=134"></script>
+    <script type="module" src="script.js?v=135"></script>
 </body>
 </html>

@@ -271,9 +271,55 @@ export const api = {
             p_reason_code: payload.reasonCode,
             p_idempotency_key: payload.idempotencyKey,
             p_match_id: payload.matchId || null,
-            p_note: payload.note || null
+            p_note: payload.note || null,
+            p_source_ref: payload.sourceRef || null
         });
         if (error) console.warn('RPC grant_xp_event:', error.message);
+        return { data, error };
+    },
+    async getUserXpSummaryV2(userId) {
+        const { data, error } = await supabase.rpc('get_user_xp_summary', {
+            p_user_id: userId
+        });
+        if (error) {
+            console.warn('RPC get_user_xp_summary:', error.message);
+            return null;
+        }
+        return data;
+    },
+    async getXpRulesV2() {
+        const { data, error } = await supabase.from('xp_rules').select('*').order('created_at', { ascending: false });
+        if (error) {
+            console.warn('Supabase getXpRulesV2:', error.message);
+            return [];
+        }
+        return data || [];
+    },
+    async getRankDefinitionsV2() {
+        const { data, error } = await supabase.from('rank_definitions').select('*').order('min_xp', { ascending: true });
+        if (error) {
+            console.warn('Supabase getRankDefinitionsV2:', error.message);
+            return [];
+        }
+        return data || [];
+    },
+    async getXpEventsLogV2() {
+        const { data, error } = await supabase.from('xp_events_log').select('*').order('created_at', { ascending: false }).limit(50);
+        if (error) {
+            console.warn('Supabase getXpEventsLogV2:', error.message);
+            return [];
+        }
+        return data || [];
+    },
+    async adjustUserXpV2(payload) {
+        const { data, error } = await supabase.rpc('adjust_user_xp', {
+            p_user_id: payload.userId,
+            p_delta: payload.delta,
+            p_reason: payload.reason,
+            p_idempotency_key: payload.idempotencyKey,
+            p_reverses_entry_id: payload.reversesEntryId || null
+        });
+        if (error) console.error('RPC adjust_user_xp Error:', error.message);
         return { data, error };
     },
     async submitContactMessageV2(payload) {

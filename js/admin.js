@@ -363,17 +363,20 @@ export const applyPermissions = (userProfile) => {
     const photosCol = document.querySelector('.admin-col--photos');
     const usersCol = document.querySelector('.admin-col--users');
     const secPanel = document.getElementById('secretaryPanel');
+    const xpPanel = document.getElementById('adminXpPanel');
     
     if (role === 'jefe_operaciones') {
         // Jefe de Operaciones sees mission dash and config
         if (photosCol) photosCol.style.display = 'none';
         if (usersCol) usersCol.style.display = 'none';
         if (secPanel) secPanel.classList.add('hidden');
+        if (xpPanel) xpPanel.classList.add('hidden');
         if (dashCol) dashCol.style.display = 'block';
         if (configCol) configCol.style.display = 'block';
     } else if (role === 'secretario') {
         // Secretario - Show only secretary panel
         if (secPanel) secPanel.classList.remove('hidden');
+        if (xpPanel) xpPanel.classList.add('hidden');
         if (photosCol) photosCol.style.display = 'none';
         if (usersCol) usersCol.style.display = 'none';
         if (dashCol) dashCol.style.display = 'none';
@@ -381,6 +384,7 @@ export const applyPermissions = (userProfile) => {
     } else if (isFullAdmin) {
         // Full Admin sees EVERYTHING
         if (secPanel) secPanel.classList.remove('hidden');
+        if (xpPanel) xpPanel.classList.remove('hidden');
         if (photosCol) photosCol.style.display = 'block';
         if (usersCol) usersCol.style.display = 'block';
         if (dashCol) dashCol.style.display = 'block';
