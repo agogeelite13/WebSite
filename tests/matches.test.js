@@ -206,3 +206,13 @@ test('regression: secretary mobile card-table CSS and Gastos 6-column alignment'
     assert.equal(secSrc.includes('data-label="Grupo / Titular"'), true);
     assert.equal(secSrc.includes('data-label="Sesiones"'), true);
 });
+
+test('regression: voiding uses original movement_date and excludes voided/reversal rows from day totals', async () => {
+    const fs = await import('node:fs');
+    const mig = fs.readFileSync(new URL('../supabase/migrations/20261223_09_void_same_day.sql', import.meta.url), 'utf8');
+    const secSrc = fs.readFileSync(new URL('../js/secretary.js', import.meta.url), 'utf8');
+    assert.equal(mig.includes('v_orig.movement_date'), true);
+    assert.equal(mig.includes("SET status = 'voided'"), true);
+    assert.equal(secSrc.includes('if (m.reverses_movement_id) return false;'), true);
+    assert.equal(secSrc.includes('const activeIncomeMovs = rawIncomeMovs.filter'), true);
+});

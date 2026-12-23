@@ -677,36 +677,44 @@ export const renderSecretaryDashboard = async (api, els) => {
 
     activeBonosData = (bonosV2 || []).filter(b => b.status === 'active' && b.sessions_used < b.total_sessions);
 
-    // Track reversed movement IDs so UI clearly marks voided rows
+    // Track reversed movement IDs so voided pairs cancel on the same day with zero extra subtraction rows
     const reversedIds = new Set(
         (movements || []).filter(m => m.reverses_movement_id).map(m => m.reverses_movement_id)
     );
 
-    const incomeMovs = (movements || []).filter(m => m.movement_type === 'income' || m.movement_type === 'income_reversal' || m.movement_type === 'refund');
-    cachedIncomeMovements = incomeMovs;
+    // Exclude reversal rows completely from display; keep only original income rows (voided marked clearly)
+    const rawIncomeMovs = (movements || []).filter(m => m.movement_type === 'income' || m.movement_type === 'refund');
+    const activeIncomeMovs = rawIncomeMovs.filter(m => !reversedIds.has(m.id) && !m.reverses_movement_id);
+    cachedIncomeMovements = activeIncomeMovs;
 
     // Flatten expense rows for CSV export & display
     const expenseMovsById = new Map();
     (movements || []).filter(m => m.movement_type === 'expense' && m.source_id).forEach(m => {
         expenseMovsById.set(m.source_id, m);
     });
-    cachedExpenseRows = (expensesV2 || []).map(e => {
-        const firstItem = Array.isArray(e.expense_items) && e.expense_items[0] ? e.expense_items[0] : null;
-        return {
-            date: e.expense_date || '',
-            category: firstItem?.category || 'otros',
-            concept: e.note || firstItem?.concept || 'Gasto',
-            amount: Number(e.total_amount || 0),
-            account_code: e.account_code
-        };
-    });
+    cachedExpenseRows = (expensesV2 || [])
+        .filter(e => {
+            const mov = expenseMovsById.get(e.id);
+            return e.status !== 'voided' && !(mov && reversedIds.has(mov.id));
+        })
+        .map(e => {
+            const firstItem = Array.isArray(e.expense_items) && e.expense_items[0] ? e.expense_items[0] : null;
+            return {
+                date: e.expense_date || '',
+                category: firstItem?.category || 'otros',
+                concept: e.note || firstItem?.concept || 'Gasto',
+                amount: Number(e.total_amount || 0),
+                account_code: e.account_code
+            };
+        });
 
     // Filters (in-memory, zero extra DB requests)
     const searchTerm = els.search ? els.search.value.toLowerCase().trim() : '';
     const filterDate = els.filterDate ? els.filterDate.value : '';
     const filterType = els.filterType ? els.filterType.value : 'all';
 
-    const displayMovs = incomeMovs.filter(m => {
+    const displayMovs = rawIncomeMovs.filter(m => {
+        if (m.reverses_movement_id) return false;
         const matchesSearch = !searchTerm || (m.note || '').toLowerCase().includes(searchTerm);
         const matchesDate = !filterDate || m.movement_date === filterDate;
         const matchesType = filterType === 'all'
@@ -716,19 +724,23 @@ export const renderSecretaryDashboard = async (api, els) => {
         return matchesSearch && matchesDate && matchesType;
     });
 
-    // Group income movements by date
+    // Group income movements by date (voided items DO NOT count toward the day's total)
     const groupedMovs = displayMovs.reduce((acc, m) => {
         const d = m.movement_date || 'sin-fecha';
-        if (!acc[d]) acc[d] = { date: d, items: [], totalPrice: 0 };
+        if (!acc[d]) acc[d] = { date: d, items: [], activeCount: 0, totalPrice: 0 };
         acc[d].items.push(m);
-        const sign = m.movement_type === 'income' ? 1 : -1;
-        acc[d].totalPrice += sign * (parseFloat(m.amount) || 0);
+        const isVoided = reversedIds.has(m.id);
+        if (!isVoided) {
+            acc[d].activeCount += 1;
+            const sign = m.movement_type === 'income' ? 1 : -1;
+            acc[d].totalPrice += sign * (parseFloat(m.amount) || 0);
+        }
         return acc;
     }, {});
     const sortedDates = Object.keys(groupedMovs).sort((a, b) => new Date(b) - new Date(a));
 
-    // Today's income directly from account_movements
-    const incomeDay = incomeMovs
+    // Today's income directly from active movements (voided items excluded on the same day)
+    const incomeDay = activeIncomeMovs
         .filter(m => m.movement_date === todayStr)
         .reduce((sum, m) => sum + (m.movement_type === 'income' ? 1 : -1) * (parseFloat(m.amount) || 0), 0);
 
@@ -766,7 +778,7 @@ export const renderSecretaryDashboard = async (api, els) => {
             <tr class="sec-grouped-row" onclick="document.getElementById('${rowId}').classList.toggle('hidden')" style="cursor:pointer; background: rgba(212,175,55,0.02);">
                 <td data-label="Fecha" style="font-family:monospace; color:var(--gold); font-weight:bold;">${escapeHTML(date)}</td>
                 <td data-label="Tipo"><span class="sec-type-badge sec-type-badge--grupo">LIBRO</span></td>
-                <td data-label="Concepto" style="text-align:left; font-weight:700;">RESUMEN JORNADA ${escapeHTML(date)} (${g.items.length})</td>
+                <td data-label="Concepto" style="text-align:left; font-weight:700;">RESUMEN JORNADA ${escapeHTML(date)} (${g.activeCount})</td>
                 <td data-label="Pax">-</td>
                 <td data-label="Total" style="color:var(--gold); font-weight:bold;">${g.totalPrice.toFixed(2)} €</td>
                 <td data-label="Info"><span style="font-size:0.6rem; opacity:0.6;">[+] VER DETALLE</span></td>
@@ -820,7 +832,7 @@ export const renderSecretaryDashboard = async (api, els) => {
             ? `${e.note || items[0].concept} (${items.length} líneas)`
             : (e.note || items[0]?.concept || 'Gasto');
         const mov = expenseMovsById.get(e.id);
-        const isVoided = mov ? reversedIds.has(mov.id) : false;
+        const isVoided = e.status === 'voided' || (mov ? reversedIds.has(mov.id) : false);
         return `
         <tr style="${isVoided ? 'opacity:0.45; text-decoration:line-through;' : ''}">
             <td data-label="Fecha" style="font-family:monospace; font-size:0.7rem;">${escapeHTML(e.expense_date || '')}</td>
