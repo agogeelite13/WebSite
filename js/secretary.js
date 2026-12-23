@@ -5,10 +5,13 @@
  */
 
 import { escapeHTML, downloadCSV, createIdempotencyKey } from './utils.js';
+import { TARIFFS, calculateRegistrationPricing, filterExpenses } from './economy.js';
 
 let activeBonosData = [];
 let cachedIncomeMovements = [];
 let cachedExpenseRows = [];
+let currentExpenseSubmitKey = null;
+let currentSessionSubmitKey = null;
 
 const toAccountCode = (val) => (val === 'banco' || val === 'bank' ? 'bank' : 'cash');
 const accountLabel = (code) => {
@@ -31,6 +34,8 @@ export const initSecretary = (api) => {
         search: document.getElementById('secSearchName'),
         filterDate: document.getElementById('secFilterDate'),
         filterType: document.getElementById('secFilterType'),
+        filterCategory: document.getElementById('secFilterCategory'),
+        filterPayment: document.getElementById('secFilterPayment'),
         stats: {
             day: document.getElementById('statIncomeDay'),
             month: document.getElementById('statIncomeMonth'),
@@ -80,11 +85,11 @@ export const initSecretary = (api) => {
         });
     });
 
-    // Tarifas rápidas configurables (localStorage, 0 impacto en BD)
+    // Tarifas rápidas configurables (basadas en tarifas oficiales de js/economy.js)
     const DEFAULT_PRESETS = [
-        { label: 'Entrada', price: 15, pax: 1, type: 'individual', payment: 'efectivo' },
-        { label: 'Alquiler', price: 25, pax: 1, type: 'individual', payment: 'efectivo' },
-        { label: 'Partida privada', price: 120, pax: 8, type: 'grupo', payment: 'banco' }
+        { label: 'Partida pública', price: TARIFFS.MATCH_PUBLIC, pax: 1, type: 'individual', hasRental: false, magazines: 0, payment: 'efectivo' },
+        { label: 'Partida + Alquiler', price: TARIFFS.MATCH_PUBLIC + TARIFFS.RENTAL_EQUIPMENT, pax: 1, type: 'individual', hasRental: true, magazines: 0, payment: 'efectivo' },
+        { label: 'Grupo (4 pax)', price: TARIFFS.MATCH_PUBLIC * 4, pax: 4, type: 'grupo', hasRental: false, magazines: 0, payment: 'banco' }
     ];
     const getPresets = () => {
         try {
@@ -110,7 +115,15 @@ export const initSecretary = (api) => {
             btn.addEventListener('click', () => {
                 const p = presets[parseInt(btn.getAttribute('data-preset-idx'), 10)];
                 if (!p) return;
-                addSessionRow({ type: p.type || 'individual', name: p.label, pax: p.pax || 1, price: p.price || 0, payment: p.payment || 'efectivo' });
+                addSessionRow({
+                    type: p.type || 'individual',
+                    name: p.label,
+                    pax: p.pax || 1,
+                    price: p.price || 0,
+                    hasRental: Boolean(p.hasRental),
+                    magazines: p.magazines || 0,
+                    payment: p.payment || 'efectivo'
+                });
                 updateSessionTotals();
             });
         });
@@ -141,7 +154,7 @@ export const initSecretary = (api) => {
     // Load initial data
     renderSecretaryDashboard(api, els);
 
-    // View Toggles
+    // View Toggles (also adapts filter bar to active tab)
     const setupToggles = () => {
         const resetToggles = () => {
             [els.viewIngresosBtn, els.viewGastosBtn, els.viewBonosBtn].forEach(btn => btn?.classList.remove('active'));
@@ -152,28 +165,38 @@ export const initSecretary = (api) => {
             resetToggles();
             els.viewIngresosBtn.classList.add('active');
             els.ingresosWrap.classList.remove('hidden');
+            els.filterType?.classList.remove('hidden');
+            els.filterCategory?.classList.add('hidden');
+            els.filterPayment?.classList.add('hidden');
         });
 
         els.viewGastosBtn?.addEventListener('click', () => {
             resetToggles();
             els.viewGastosBtn.classList.add('active');
             els.gastosWrap.classList.remove('hidden');
+            els.filterType?.classList.add('hidden');
+            els.filterCategory?.classList.remove('hidden');
+            els.filterPayment?.classList.remove('hidden');
         });
 
         els.viewBonosBtn?.addEventListener('click', () => {
             resetToggles();
             els.viewBonosBtn.classList.add('active');
             els.bonosWrap.classList.remove('hidden');
+            els.filterType?.classList.add('hidden');
+            els.filterCategory?.classList.add('hidden');
+            els.filterPayment?.classList.add('hidden');
         });
     };
     setupToggles();
 
     // Filters for lists
-    [els.search, els.filterDate, els.filterType].forEach(el => {
+    [els.search, els.filterDate, els.filterType, els.filterCategory, els.filterPayment].forEach(el => {
         el?.addEventListener('input', () => renderSecretaryDashboard(api, els));
+        el?.addEventListener('change', () => renderSecretaryDashboard(api, els));
     });
 
-    // --- SESSION BUILDER LOGIC ---
+    // --- SESSION BUILDER LOGIC (Dynamic Individual / Group / Bono / Extra) ---
 
     const addSessionRow = (data = null) => {
         const container = document.getElementById('sessionItemsContainer');
@@ -181,39 +204,54 @@ export const initSecretary = (api) => {
 
         const row = document.createElement('div');
         row.className = 'session-row';
-        row.style.cssText = 'background: rgba(255,255,255,0.03); padding: 12px; border-radius: 8px; margin-bottom: 10px; border: 1px solid rgba(255,255,255,0.05);';
-        
+        row.dataset.rowKey = createIdempotencyKey('inc');
+        row.style.cssText = 'background: rgba(255,255,255,0.03); padding: 12px; border-radius: 8px; margin-bottom: 10px; border: 1px solid rgba(255,255,255,0.08);';
+
         row.innerHTML = `
             <div style="display: flex; gap: 8px; margin-bottom: 8px;">
-                <select class="form-input row-type" style="flex: 1; font-size: 0.7rem; height: 35px; padding: 0 5px;">
-                    <option value="individual">Indiv.</option>
+                <select class="form-input row-type" style="flex: 1; font-size: 0.72rem; height: 36px; padding: 0 6px;">
+                    <option value="individual">Individual</option>
                     <option value="grupo">Grupo</option>
                     <option value="bono">Bono</option>
                     <option value="inyeccion">Extra</option>
                 </select>
-                <select class="form-input row-bonus hidden" style="flex: 2; font-size: 0.7rem; height: 35px; padding: 0 5px;">
-                    <option value="">-- Bono --</option>
-                    ${activeBonosData.map(b => `<option value="${escapeHTML(b.id)}" data-name="${escapeHTML(b.label)}" data-price="${b.price_per_session}" data-total="${b.total_sessions}" data-used="${b.sessions_used}" data-players="${b.players || 1}">${escapeHTML(b.label)} (${b.total_sessions - b.sessions_used} restantes - ${b.players || 1} pax)</option>`).join('')}
+                <select class="form-input row-bonus hidden" style="flex: 2; font-size: 0.72rem; height: 36px; padding: 0 6px;">
+                    <option value="">-- Seleccionar bono --</option>
+                    ${activeBonosData.map(b => `<option value="${escapeHTML(b.id)}" data-name="${escapeHTML(b.label)}" data-price="${b.price_per_session}" data-total="${b.total_sessions}" data-used="${b.sessions_used}" data-players="${b.players || 1}">${escapeHTML(b.label)} (${b.total_sessions - b.sessions_used} rest. · ${b.players || 1} pax)</option>`).join('')}
                 </select>
-                <input type="text" class="form-input row-name" placeholder="Nombre" style="flex: 2; font-size: 0.7rem; height: 35px;">
-                <button type="button" class="btn btn--outline remove-row-btn" style="padding: 0 10px; border-color: rgba(229,57,53,0.3); color: var(--red); height: 35px;">&times;</button>
+                <input type="text" class="form-input row-name" placeholder="Jugador / Grupo" style="flex: 2; font-size: 0.72rem; height: 36px;">
+                <button type="button" class="btn btn--outline remove-row-btn" style="padding: 0 10px; border-color: rgba(229,57,53,0.3); color: var(--red); height: 36px;">&times;</button>
             </div>
-            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;">
-                <div style="display: flex; align-items: center; gap: 5px;">
-                    <span style="font-size: 0.6rem; color: #666;">PAX:</span>
-                    <input type="number" class="form-input row-pax" value="1" min="1" style="font-size: 0.7rem; height: 30px; padding: 0 5px;">
+            <div class="row-rental-controls" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 8px; font-size: 0.72rem;">
+                <label class="row-rental-toggle" style="display:flex; align-items:center; gap:6px; cursor:pointer; color:var(--white);">
+                    <input type="checkbox" class="row-has-rental"> Alquiler (+${TARIFFS.RENTAL_EQUIPMENT.toFixed(0)} €/p)
+                </label>
+                <label class="row-rental-pax-wrap hidden" style="display:flex; align-items:center; gap:5px; color:var(--text-muted);">
+                    <span>Pax alq.:</span>
+                    <input type="number" class="form-input row-rental-pax" value="1" min="0" style="width:54px; height:30px; padding:0 6px; font-size:0.72rem;">
+                </label>
+                <label class="row-mags-wrap hidden" style="display:flex; align-items:center; gap:5px; color:var(--text-muted);">
+                    <span>Carg. (${TARIFFS.MAGAZINE_PRICE.toFixed(2)} €):</span>
+                    <input type="number" class="form-input row-mags" value="0" min="0" style="width:54px; height:30px; padding:0 6px; font-size:0.72rem;">
+                </label>
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(95px, 1fr)); gap: 8px; align-items: center;">
+                <div class="row-pax-wrap hidden" style="display: flex; align-items: center; gap: 5px;">
+                    <span style="font-size: 0.65rem; color: #888;">PAX:</span>
+                    <input type="number" class="form-input row-pax" value="2" min="1" style="font-size: 0.72rem; height: 32px; padding: 0 6px;">
                 </div>
                 <div style="display: flex; align-items: center; gap: 5px;">
-                    <span style="font-size: 0.6rem; color: #666;">TOTAL:</span>
-                    <input type="number" class="form-input row-price" value="0.00" step="0.01" style="font-size: 0.7rem; height: 30px; padding: 0 5px;">
+                    <span style="font-size: 0.65rem; color: #888;">TOTAL:</span>
+                    <input type="number" class="form-input row-price" value="${TARIFFS.MATCH_PUBLIC.toFixed(2)}" step="0.01" min="0" style="font-size: 0.72rem; height: 32px; padding: 0 6px;">
                 </div>
                 <div style="display: flex; align-items: center; gap: 5px;">
-                    <select class="form-input row-payment" style="font-size: 0.65rem; height: 30px; padding: 0 3px;">
+                    <select class="form-input row-payment" style="font-size: 0.68rem; height: 32px; padding: 0 4px;">
                         <option value="efectivo">EFECTIVO</option>
                         <option value="banco">BANCO</option>
                     </select>
                 </div>
             </div>
+            <div class="row-breakdown" style="margin-top:6px; font-size:0.66rem; color:var(--bronze-light); text-align:right;"></div>
         `;
 
         container.appendChild(row);
@@ -221,22 +259,87 @@ export const initSecretary = (api) => {
         const typeSelect = row.querySelector('.row-type');
         const bonusSelect = row.querySelector('.row-bonus');
         const nameInput = row.querySelector('.row-name');
+        const paxWrap = row.querySelector('.row-pax-wrap');
         const paxInput = row.querySelector('.row-pax');
+        const rentalControls = row.querySelector('.row-rental-controls');
+        const hasRentalInput = row.querySelector('.row-has-rental');
+        const rentalPaxWrap = row.querySelector('.row-rental-pax-wrap');
+        const rentalPaxInput = row.querySelector('.row-rental-pax');
+        const magsWrap = row.querySelector('.row-mags-wrap');
+        const magsInput = row.querySelector('.row-mags');
         const priceInput = row.querySelector('.row-price');
         const paymentSelect = row.querySelector('.row-payment');
+        const breakdownEl = row.querySelector('.row-breakdown');
+
+        const recalcRow = () => {
+            const val = typeSelect.value;
+            if (val === 'individual' || val === 'grupo') {
+                const pricing = calculateRegistrationPricing({
+                    type: val,
+                    pax: val === 'individual' ? 1 : paxInput.value,
+                    hasRental: hasRentalInput.checked,
+                    rentalPax: val === 'grupo' ? rentalPaxInput.value : 1,
+                    magazines: magsInput.value
+                });
+                priceInput.value = pricing.total.toFixed(2);
+                breakdownEl.textContent = pricing.breakdownText;
+                row.dataset.computedBreakdown = pricing.breakdownText;
+                row.dataset.computedPax = String(pricing.pax);
+                rentalPaxWrap.classList.toggle('hidden', !(val === 'grupo' && hasRentalInput.checked));
+                magsWrap.classList.toggle('hidden', !hasRentalInput.checked);
+            } else {
+                breakdownEl.textContent = val === 'bono' ? 'Consumo de bono existente (sin doble ingreso)' : 'Importe manual libre';
+                row.dataset.computedBreakdown = '';
+                row.dataset.computedPax = val === 'bono' ? String(parseInt(paxInput.value, 10) || 1) : '1';
+            }
+            updateSessionTotals();
+        };
 
         typeSelect.addEventListener('change', () => {
             const val = typeSelect.value;
+            const isMatch = (val === 'individual' || val === 'grupo');
             bonusSelect.classList.toggle('hidden', val !== 'bono');
             nameInput.classList.toggle('hidden', val === 'bono');
-            priceInput.readOnly = (val === 'bono');
-            if (val === 'bono') {
+            paxWrap.classList.toggle('hidden', val !== 'grupo');
+            rentalControls.classList.toggle('hidden', !isMatch);
+            priceInput.readOnly = (val === 'bono' || isMatch);
+            if (val === 'individual') {
                 paxInput.value = 1;
-                paymentSelect.value = 'banco'; // Bonos suelen ser por banco
+            } else if (val === 'grupo') {
+                if ((parseInt(paxInput.value, 10) || 1) < 2) paxInput.value = 2;
+                rentalPaxInput.value = paxInput.value;
+            } else if (val === 'bono') {
+                hasRentalInput.checked = false;
+                paxInput.value = 1;
+                paymentSelect.value = 'banco';
+            } else if (val === 'inyeccion') {
+                hasRentalInput.checked = false;
+                if (!nameInput.value) nameInput.value = 'Ingreso Extra';
             }
-            if (val === 'inyeccion') nameInput.value = 'Ingreso Extra';
-            updateSessionTotals();
+            recalcRow();
         });
+
+        paxInput.addEventListener('input', () => {
+            if (typeSelect.value === 'grupo') {
+                const maxP = Math.max(1, parseInt(paxInput.value, 10) || 1);
+                rentalPaxInput.max = String(maxP);
+                if (!rentalPaxInput.dataset.touched) rentalPaxInput.value = String(maxP);
+                else if (parseInt(rentalPaxInput.value, 10) > maxP) rentalPaxInput.value = String(maxP);
+            }
+            recalcRow();
+        });
+        rentalPaxInput.addEventListener('input', () => {
+            rentalPaxInput.dataset.touched = '1';
+            recalcRow();
+        });
+        hasRentalInput.addEventListener('change', () => {
+            if (typeSelect.value === 'grupo' && hasRentalInput.checked && !rentalPaxInput.dataset.touched) {
+                rentalPaxInput.value = paxInput.value;
+            }
+            recalcRow();
+        });
+        magsInput.addEventListener('input', recalcRow);
+        priceInput.addEventListener('input', updateSessionTotals);
 
         bonusSelect.addEventListener('change', () => {
             const opt = bonusSelect.options[bonusSelect.selectedIndex];
@@ -244,10 +347,9 @@ export const initSecretary = (api) => {
                 priceInput.value = opt.getAttribute('data-price');
                 paxInput.value = opt.getAttribute('data-players') || 1;
             }
-            updateSessionTotals();
+            recalcRow();
         });
 
-        [paxInput, priceInput].forEach(el => el.addEventListener('input', updateSessionTotals));
         row.querySelector('.remove-row-btn').addEventListener('click', () => {
             row.remove();
             updateSessionTotals();
@@ -256,9 +358,16 @@ export const initSecretary = (api) => {
         if (data) {
             typeSelect.value = data.type || 'individual';
             nameInput.value = data.name || '';
-            paxInput.value = data.pax || 1;
-            priceInput.value = data.price || 0;
+            paxInput.value = data.pax || (typeSelect.value === 'grupo' ? 2 : 1);
+            hasRentalInput.checked = Boolean(data.hasRental);
+            magsInput.value = data.magazines || 0;
             if (data.payment) paymentSelect.value = data.payment;
+            typeSelect.dispatchEvent(new Event('change'));
+            if (data.type === 'inyeccion' && data.price !== undefined) {
+                priceInput.value = Number(data.price).toFixed(2);
+                updateSessionTotals();
+            }
+        } else {
             typeSelect.dispatchEvent(new Event('change'));
         }
     };
@@ -267,7 +376,12 @@ export const initSecretary = (api) => {
         let totalPax = 0;
         let totalPrice = 0;
         document.querySelectorAll('.session-row').forEach(row => {
-            totalPax += parseInt(row.querySelector('.row-pax').value) || 0;
+            const t = row.querySelector('.row-type').value;
+            if (t === 'inyeccion') {
+                // Extra manual income doesn't inflate player count
+            } else {
+                totalPax += parseInt(row.dataset.computedPax || row.querySelector('.row-pax').value, 10) || 1;
+            }
             totalPrice += parseFloat(row.querySelector('.row-price').value) || 0;
         });
         const paxDisplay = document.getElementById('sessionTotalPax');
@@ -416,7 +530,7 @@ export const initSecretary = (api) => {
         openSecModal(els.modal);
     });
 
-    // Form: Match Session Submit
+    // Form: Match Session Submit (usa tarifa oficial desglosada y clave idempotente fija por fila)
     els.form?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const date = document.getElementById('attDate').value;
@@ -432,9 +546,12 @@ export const initSecretary = (api) => {
             for (const row of rows) {
                 const type = row.querySelector('.row-type').value;
                 const name = row.querySelector('.row-name').value.trim();
-                const pax = parseInt(row.querySelector('.row-pax').value) || 0;
+                const pax = parseInt(row.dataset.computedPax || row.querySelector('.row-pax').value, 10) || 1;
                 const price = parseFloat(row.querySelector('.row-price').value) || 0;
+                const breakdown = row.dataset.computedBreakdown || '';
                 const accountCode = toAccountCode(row.querySelector('.row-payment').value);
+                const rowKey = row.dataset.rowKey || currentSessionSubmitKey || createIdempotencyKey('inc');
+                row.dataset.rowKey = rowKey;
 
                 if (type === 'bono') {
                     const bonusSelect = row.querySelector('.row-bonus');
@@ -449,7 +566,9 @@ export const initSecretary = (api) => {
                         errors.push(`Importe inválido en "${name || type}" (debe ser > 0 €).`);
                         continue;
                     }
-                    const note = name ? `${name} (${pax} pax)` : `${type} (${pax} pax)`;
+                    const note = type === 'inyeccion'
+                        ? (name || 'Ingreso Extra')
+                        : `${name || (type === 'grupo' ? 'Grupo' : 'Individual')} (${pax} pax) [${breakdown}]`;
                     const sourceType = type === 'inyeccion' ? 'manual_income' : 'match_income';
                     const { error } = await api.recordIncomeMovementV2({
                         accountCode,
@@ -457,7 +576,7 @@ export const initSecretary = (api) => {
                         date,
                         sourceType,
                         note,
-                        idempotencyKey: createIdempotencyKey('inc')
+                        idempotencyKey: rowKey
                     });
                     if (error) errors.push(error.message);
                     else successCount++;
@@ -471,6 +590,7 @@ export const initSecretary = (api) => {
             alert('Algunas operaciones fallaron:\n' + errors.join('\n'));
         }
         if (successCount > 0) {
+            currentSessionSubmitKey = null;
             closeSecModal(els.modal);
             renderSecretaryDashboard(api, els);
             if (window.ui) window.ui.showToast('Registrado', `${successCount} movimiento(s) guardados en el libro.`, 'success');
@@ -483,8 +603,9 @@ export const initSecretary = (api) => {
         openSecModal(els.transferModal);
     });
 
-    // Add Expense Button (independent modal)
+    // Add Expense Button (independent modal + fixed idempotency key per modal session)
     els.addExpBtn?.addEventListener('click', () => {
+        currentExpenseSubmitKey = createIdempotencyKey('exp');
         document.getElementById('expenseItemsContainer').innerHTML = '';
         addExpenseRow();
         const dateInput = document.getElementById('expDate');
@@ -515,6 +636,8 @@ export const initSecretary = (api) => {
             byAccount[accountCode].push({ concept, category, quantity, unit_price });
         }
 
+        const baseKey = currentExpenseSubmitKey || createIdempotencyKey('exp');
+        currentExpenseSubmitKey = baseKey;
         let successCount = 0;
         const errors = [];
         try {
@@ -527,7 +650,7 @@ export const initSecretary = (api) => {
                     date,
                     items,
                     note,
-                    idempotencyKey: createIdempotencyKey('exp')
+                    idempotencyKey: `${baseKey}_${accountCode}`
                 });
                 if (error) errors.push(error.message);
                 else successCount += items.length;
@@ -540,6 +663,7 @@ export const initSecretary = (api) => {
             alert('Error al guardar gastos:\n' + errors.join('\n'));
         }
         if (successCount > 0) {
+            currentExpenseSubmitKey = null;
             closeSecModal(els.expModal);
             renderSecretaryDashboard(api, els);
             if (window.ui) window.ui.showToast('Gastos Guardados', `${successCount} línea(s) registradas de forma atómica.`, 'success');
@@ -823,8 +947,14 @@ export const renderSecretaryDashboard = async (api, els) => {
         `;
     }).join('') : '<tr><td colspan="7">No hay movimientos de ingreso.</td></tr>';
 
-    // Render Expenses (from expenses + expense_items)
-    els.expList.innerHTML = (expensesV2 || []).length > 0 ? expensesV2.map(e => {
+    // Render Expenses (from expenses + expense_items, con filtros por texto, fecha, categoría y método de pago)
+    const filteredExpenses = filterExpenses(expensesV2 || [], {
+        search: searchTerm,
+        date: filterDate,
+        category: els.filterCategory ? els.filterCategory.value : 'all',
+        payment: els.filterPayment ? els.filterPayment.value : 'all'
+    });
+    els.expList.innerHTML = filteredExpenses.length > 0 ? filteredExpenses.map(e => {
         const items = Array.isArray(e.expense_items) ? e.expense_items : [];
         const cat = (items[0]?.category || 'otros').toLowerCase();
         const amt = parseFloat(e.total_amount) || 0;

@@ -303,13 +303,26 @@
 
                     <!-- Filters -->
                     <div class="sec-filters-bar">
-                        <input type="text" id="secSearchName" placeholder="Buscar por nombre..." class="form-input">
+                        <input type="text" id="secSearchName" placeholder="Buscar por nombre o concepto..." class="form-input">
                         <input type="date" id="secFilterDate" class="form-input">
                         <select id="secFilterType" class="form-input">
                             <option value="all">TODOS LOS TIPOS</option>
                             <option value="individual">INDIVIDUAL</option>
                             <option value="grupo">GRUPO</option>
                             <option value="inyeccion">INGRESO</option>
+                        </select>
+                        <select id="secFilterCategory" class="form-input hidden">
+                            <option value="all">TODAS LAS CATEGORÍAS</option>
+                            <option value="material">MATERIAL</option>
+                            <option value="reparacion">REPARACIÓN</option>
+                            <option value="marketing">MARKETING</option>
+                            <option value="logistica">LOGÍSTICA</option>
+                            <option value="otros">OTROS</option>
+                        </select>
+                        <select id="secFilterPayment" class="form-input hidden">
+                            <option value="all">TODOS LOS PAGOS</option>
+                            <option value="cash">EFECTIVO</option>
+                            <option value="bank">BANCO</option>
                         </select>
                     </div>
 
@@ -651,6 +664,6 @@
         </div>
     </footer>
 
-    <script type="module" src="script.js?v=142"></script>
+    <script type="module" src="script.js?v=143"></script>
 </body>
 </html>
