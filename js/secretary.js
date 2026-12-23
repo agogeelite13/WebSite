@@ -6,12 +6,16 @@
 
 import { escapeHTML, downloadCSV, createIdempotencyKey } from './utils.js';
 import { TARIFFS, calculateRegistrationPricing, filterExpenses } from './economy.js';
+import { EXTRA_PARTICIPANT_PRICE, getProduct, isDateAllowedForProduct, calculateProductAssignment } from './catalog.js';
 
 let activeBonosData = [];
+let manualPeopleData = [];
+let registeredUsersData = [];
 let cachedIncomeMovements = [];
 let cachedExpenseRows = [];
 let currentExpenseSubmitKey = null;
 let currentSessionSubmitKey = null;
+let currentAssignProductKey = null;
 
 const toAccountCode = (val) => (val === 'banco' || val === 'bank' ? 'bank' : 'cash');
 const accountLabel = (code) => {
@@ -782,7 +786,230 @@ export const initSecretary = (api) => {
         const movs = await api.getBonusMovementsV2(bonusId);
         if (!movs.length) return alert(`El bono "${label}" aún no tiene movimientos.`);
         const lines = movs.map(m => `${(m.created_at || '').slice(0, 10)} | ${m.kind.toUpperCase()} | ${m.delta_sessions >= 0 ? '+' : ''}${m.delta_sessions} ses. | ${Number(m.recognized_amount || 0).toFixed(2)} € | ${m.note || ''}`);
-        alert(`HISTORIAL DE BONO: ${label}\n\n` + lines.join('\n'));
+        alert(`HISTORIAL: ${label}\n\n` + lines.join('\n'));
+    };
+
+    // --- FASE 2: CATÁLOGO COMERCIAL Y PERSONAS SIN CUENTA ---
+    const manualPersonModal = document.getElementById('secManualPersonModal');
+    const manualPersonForm = document.getElementById('manualPersonForm');
+    const assignProductModal = document.getElementById('secAssignProductModal');
+    const assignProductForm = document.getElementById('assignProductForm');
+    const linkAccountModal = document.getElementById('secLinkAccountModal');
+    const linkAccountForm = document.getElementById('linkAccountForm');
+
+    const bonusSearchInput = document.getElementById('bonusSearchInput');
+    const bonusFilterProduct = document.getElementById('bonusFilterProduct');
+    const bonusFilterStatus = document.getElementById('bonusFilterStatus');
+    [bonusSearchInput, bonusFilterProduct, bonusFilterStatus].forEach(el => {
+        el?.addEventListener('input', () => renderSecretaryDashboard(api, els));
+        el?.addEventListener('change', () => renderSecretaryDashboard(api, els));
+    });
+
+    document.getElementById('addManualPersonBtn')?.addEventListener('click', () => {
+        manualPersonForm?.reset();
+        const idEl = document.getElementById('manualPersonId');
+        if (idEl) idEl.value = '';
+        const titleEl = document.getElementById('manualPersonModalTitle');
+        if (titleEl) titleEl.textContent = 'AÑADIR PERSONA (SIN CUENTA)';
+        openSecModal(manualPersonModal);
+    });
+
+    manualPersonForm?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const personId = document.getElementById('manualPersonId')?.value || '';
+        const firstName = document.getElementById('mpFirstName')?.value.trim() || '';
+        const lastName = document.getElementById('mpLastName')?.value.trim() || '';
+        const phone = document.getElementById('mpPhone')?.value.trim() || '';
+        const email = document.getElementById('mpEmail')?.value.trim() || '';
+        const notes = document.getElementById('mpNotes')?.value.trim() || '';
+        if (!firstName) return alert('El nombre es obligatorio.');
+
+        const btn = manualPersonForm.querySelector('button[type="submit"]');
+        if (btn) btn.disabled = true;
+        try {
+            const res = personId
+                ? await api.updateManualPersonV2({ personId, firstName, lastName, phone, email, notes })
+                : await api.createManualPersonV2({ firstName, lastName, phone, email, notes });
+            if (res.error) return alert('Error al guardar persona: ' + res.error.message);
+            closeSecModal(manualPersonModal);
+            renderSecretaryDashboard(api, els);
+            if (window.ui) window.ui.showToast('Persona Guardada', `${firstName} ${lastName}`.trim(), 'success');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    });
+
+    const populateHolderSelectors = () => {
+        const gSel = document.getElementById('apHolderGuest');
+        const uSel = document.getElementById('apHolderUser');
+        const lSel = document.getElementById('linkTargetUser');
+        const activeGuests = (manualPeopleData || []).filter(g => !g.linked_user_id && g.status !== 'merged');
+        if (gSel) {
+            gSel.innerHTML = activeGuests.length
+                ? activeGuests.map(g => `<option value="${escapeHTML(g.id)}">${escapeHTML(g.display_name)}${g.normalized_phone ? ' (' + escapeHTML(g.normalized_phone) + ')' : ''}</option>`).join('')
+                : '<option value="">-- Añade primero una persona sin cuenta --</option>';
+        }
+        const userOpts = (registeredUsersData || []).length
+            ? registeredUsersData.map(u => `<option value="${escapeHTML(u.id)}">${escapeHTML(u.callsign || u.name || 'Usuario')}</option>`).join('')
+            : '<option value="">-- Sin usuarios --</option>';
+        if (uSel) uSel.innerHTML = userOpts;
+        if (lSel) lSel.innerHTML = userOpts;
+    };
+
+    const updateAssignProductPreview = () => {
+        const code = document.getElementById('apProductCode')?.value || 'plan_hoplita';
+        const prod = getProduct(code);
+        const titWrap = document.getElementById('apTitularesWrap');
+        const titInput = document.getElementById('apTitularesCount');
+        const payStatus = document.getElementById('apPaymentStatus')?.value || 'paid';
+        const accWrap = document.getElementById('apAccountWrap');
+        const condEl = document.getElementById('apProductConditions');
+        const totalEl = document.getElementById('apTotalPreview');
+        if (!prod) return;
+
+        if (titWrap) titWrap.classList.toggle('hidden', prod.kind !== 'plan');
+        if (titInput && prod.kind === 'plan' && (parseInt(titInput.value, 10) || 0) < prod.minTitulares) {
+            titInput.min = String(prod.minTitulares);
+            titInput.value = String(prod.minTitulares);
+        }
+        if (titInput && prod.kind !== 'plan') titInput.value = '1';
+        if (accWrap) accWrap.classList.toggle('hidden', payStatus !== 'paid');
+        if (condEl) {
+            condEl.textContent = `${prod.name} · ${prod.allowedDaysLabel} · ${prod.sessionsIncluded} partidas${prod.kind === 'plan' ? ' (mín. ' + prod.minTitulares + ' titulares, semanas no acumulables, adicionales ' + EXTRA_PARTICIPANT_PRICE.toFixed(0) + ' €)' : ' (flexible, sin caducidad automática)'}`;
+        }
+        const calc = calculateProductAssignment({
+            productCode: code,
+            titularesCount: prod.kind === 'plan' ? (parseInt(titInput?.value, 10) || prod.minTitulares) : 1,
+            paymentStatus: payStatus
+        });
+        if (totalEl) {
+            totalEl.textContent = calc.ok
+                ? (payStatus === 'free' ? '0.00 € (GRATUITO)' : payStatus === 'pending' ? `${calc.baseTotal.toFixed(2)} € (PENDIENTE)` : `${calc.chargedTotal.toFixed(2)} €`)
+                : calc.reason;
+        }
+    };
+
+    document.getElementById('apProductCode')?.addEventListener('change', updateAssignProductPreview);
+    document.getElementById('apTitularesCount')?.addEventListener('input', updateAssignProductPreview);
+    document.getElementById('apPaymentStatus')?.addEventListener('change', updateAssignProductPreview);
+    document.getElementById('apHolderType')?.addEventListener('change', (e) => {
+        const isUser = e.target.value === 'user';
+        document.getElementById('apHolderUser')?.classList.toggle('hidden', !isUser);
+        document.getElementById('apHolderGuest')?.classList.toggle('hidden', isUser);
+    });
+
+    document.getElementById('assignProductBtn')?.addEventListener('click', () => {
+        currentAssignProductKey = createIdempotencyKey('prod');
+        assignProductForm?.reset();
+        const sd = document.getElementById('apStartDate');
+        if (sd) sd.value = new Date().toISOString().split('T')[0];
+        populateHolderSelectors();
+        document.getElementById('apHolderType').value = 'guest';
+        document.getElementById('apHolderGuest')?.classList.remove('hidden');
+        document.getElementById('apHolderUser')?.classList.add('hidden');
+        updateAssignProductPreview();
+        openSecModal(assignProductModal);
+    });
+
+    assignProductForm?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const productCode = document.getElementById('apProductCode')?.value;
+        const holderType = document.getElementById('apHolderType')?.value;
+        const ownerUserId = holderType === 'user' ? (document.getElementById('apHolderUser')?.value || null) : null;
+        const holderGuestId = holderType === 'guest' ? (document.getElementById('apHolderGuest')?.value || null) : null;
+        const titularesCount = parseInt(document.getElementById('apTitularesCount')?.value, 10) || 1;
+        const paymentStatus = document.getElementById('apPaymentStatus')?.value || 'paid';
+        const accountCode = document.getElementById('apAccountCode')?.value || 'bank';
+        const startDate = document.getElementById('apStartDate')?.value;
+        const note = document.getElementById('apNote')?.value.trim() || null;
+
+        if (!ownerUserId && !holderGuestId) {
+            return alert('Selecciona una persona o añade primero una persona sin cuenta.');
+        }
+        const check = calculateProductAssignment({ productCode, titularesCount, paymentStatus });
+        if (!check.ok) return alert(check.reason);
+
+        const btn = assignProductForm.querySelector('button[type="submit"]');
+        if (btn) btn.disabled = true;
+        try {
+            const { error } = await api.assignCatalogProductV2({
+                productCode, ownerUserId, holderGuestId, titularesCount: check.titularesCount,
+                paymentStatus, accountCode, startDate, note, idempotencyKey: currentAssignProductKey
+            });
+            if (error) return alert('Error al asignar producto: ' + error.message);
+            currentAssignProductKey = null;
+            closeSecModal(assignProductModal);
+            renderSecretaryDashboard(api, els);
+            if (window.ui) window.ui.showToast('Producto Asignado', `${check.product.name} registrado (${paymentStatus}).`, 'success');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    });
+
+    linkAccountForm?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const guestId = document.getElementById('linkGuestId')?.value;
+        const userId = document.getElementById('linkTargetUser')?.value;
+        if (!guestId || !userId) return;
+        const { error } = await api.linkPersonToUserV2(guestId, userId);
+        if (error) return alert('Error al vincular: ' + error.message);
+        closeSecModal(linkAccountModal);
+        renderSecretaryDashboard(api, els);
+        if (window.ui) window.ui.showToast('Cuenta Vinculada', 'Planes, bonos e historial conservados.', 'success');
+    });
+
+    window.adminEditManualPerson = (id) => {
+        const g = (manualPeopleData || []).find(p => p.id === id);
+        if (!g) return;
+        document.getElementById('manualPersonId').value = g.id;
+        document.getElementById('mpFirstName').value = g.first_name || g.display_name || '';
+        document.getElementById('mpLastName').value = g.last_name || '';
+        document.getElementById('mpPhone').value = g.normalized_phone || '';
+        document.getElementById('mpEmail').value = g.normalized_email || '';
+        document.getElementById('mpNotes').value = g.notes || '';
+        const titleEl = document.getElementById('manualPersonModalTitle');
+        if (titleEl) titleEl.textContent = 'EDITAR PERSONA';
+        openSecModal(manualPersonModal);
+    };
+
+    window.adminOpenLinkPerson = (id) => {
+        const g = (manualPeopleData || []).find(p => p.id === id);
+        if (!g) return;
+        populateHolderSelectors();
+        document.getElementById('linkGuestId').value = g.id;
+        const lbl = document.getElementById('linkGuestLabel');
+        if (lbl) lbl.textContent = `Persona: ${g.display_name}`;
+        openSecModal(linkAccountModal);
+    };
+
+    window.adminConsumeCatalogProduct = async (bonusId, productCode, label) => {
+        const today = new Date().toISOString().split('T')[0];
+        const matchDate = prompt(`Fecha de la partida (YYYY-MM-DD) para consumir 1 asistencia de:\n${label}`, today);
+        if (!matchDate) return;
+        const dayCheck = isDateAllowedForProduct(productCode, matchDate.trim());
+        if (!dayCheck.ok) return alert(dayCheck.reason);
+        const { error } = await api.consumeCatalogProductV2({
+            bonusId, matchDate: matchDate.trim(), isAdditional: false, note: `Consumo ${label} (${matchDate.trim()})`
+        });
+        if (error) return alert('Error al registrar consumo: ' + error.message);
+        if (window.ui) window.ui.showToast('Asistencia Descontada', `${label} (${matchDate.trim()})`, 'success');
+        renderSecretaryDashboard(api, els);
+    };
+
+    window.adminChargeAdditionalParticipant = async (bonusId, productCode, label) => {
+        const today = new Date().toISOString().split('T')[0];
+        const matchDate = prompt(`Fecha de la partida (YYYY-MM-DD) para participante adicional (${EXTRA_PARTICIPANT_PRICE.toFixed(0)} €) en:\n${label}`, today);
+        if (!matchDate) return;
+        const dayCheck = isDateAllowedForProduct(productCode, matchDate.trim());
+        if (!dayCheck.ok) return alert(dayCheck.reason);
+        const method = confirm('¿Pago en EFECTIVO?\n(Aceptar = Efectivo / Cancelar = Banco)') ? 'cash' : 'bank';
+        const { error } = await api.consumeCatalogProductV2({
+            bonusId, matchDate: matchDate.trim(), isAdditional: true, accountCode: method,
+            note: `Adicional ${EXTRA_PARTICIPANT_PRICE.toFixed(0)} € — ${label}`
+        });
+        if (error) return alert('Error al registrar adicional: ' + error.message);
+        if (window.ui) window.ui.showToast('Adicional Registrado', `+${EXTRA_PARTICIPANT_PRICE.toFixed(2)} € (${method === 'cash' ? 'Efectivo' : 'Banco'})`, 'success');
+        renderSecretaryDashboard(api, els);
     };
 };
 
@@ -792,14 +1019,18 @@ export const renderSecretaryDashboard = async (api, els) => {
     const currentMonth = now.getMonth();
     const todayStr = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
-    const [movements, expensesV2, bonosV2, summaryV2] = await Promise.all([
+    const [movements, expensesV2, bonosV2, summaryV2, peopleV2, usersV2] = await Promise.all([
         api.getAccountMovementsV2 ? api.getAccountMovementsV2() : [],
         api.getExpensesV2 ? api.getExpensesV2() : [],
         api.getBonusesV2 ? api.getBonusesV2() : [],
-        api.getFinancialSummaryV2 ? api.getFinancialSummaryV2(currentYear, currentMonth + 1) : null
+        api.getFinancialSummaryV2 ? api.getFinancialSummaryV2(currentYear, currentMonth + 1) : null,
+        api.getPeopleV2 ? api.getPeopleV2() : [],
+        api.getUsers ? api.getUsers() : []
     ]);
 
-    activeBonosData = (bonosV2 || []).filter(b => b.status === 'active' && b.sessions_used < b.total_sessions);
+    manualPeopleData = peopleV2 || [];
+    registeredUsersData = usersV2 || [];
+    activeBonosData = (bonosV2 || []).filter(b => b.status === 'active' && ((b.sessions_used || 0) + (b.sessions_lost || 0)) < b.total_sessions);
 
     // Track reversed movement IDs so voided pairs cancel on the same day with zero extra subtraction rows
     const reversedIds = new Set(
@@ -979,22 +1210,76 @@ export const renderSecretaryDashboard = async (api, els) => {
     `;
     }).join('') : '<tr><td colspan="6">No hay gastos.</td></tr>';
 
-    // Render Bonos (from bonuses — sin caducidad, con consumo y trazabilidad)
+    // Render directory of manual people (sin cuenta)
+    const peopleListEl = document.getElementById('manualPeopleList');
+    const peopleCountEl = document.getElementById('manualPeopleCount');
+    const activeManual = (manualPeopleData || []).filter(g => !g.linked_user_id && g.status !== 'merged');
+    if (peopleCountEl) peopleCountEl.textContent = `${activeManual.length} sin cuenta`;
+    if (peopleListEl) {
+        peopleListEl.innerHTML = activeManual.length
+            ? activeManual.map(g => `
+                <span style="display:inline-flex; align-items:center; gap:6px; background:rgba(255,255,255,0.04); border:1px solid rgba(212,175,55,0.22); border-radius:6px; padding:4px 8px;">
+                    <span>${escapeHTML(g.display_name)}</span>
+                    <button type="button" class="text-link" style="font-size:0.65rem;" onclick="adminEditManualPerson('${escapeHTML(g.id)}')" title="Editar"><i class="fas fa-pen"></i></button>
+                    <button type="button" class="text-link" style="font-size:0.65rem; color:var(--gold);" onclick="adminOpenLinkPerson('${escapeHTML(g.id)}')" title="Vincular a cuenta"><i class="fas fa-link"></i></button>
+                </span>`).join('')
+            : '<span style="color:var(--text-muted); font-size:0.7rem;">Aún no hay personas añadidas manualmente. Pulsa «+ AÑADIR PERSONA».</span>';
+    }
+
+    // Render Bonos & Planes (catálogo oficial + bonos legacy, con filtros y badges CON/SIN CUENTA)
     if (els.bonosList) {
-        els.bonosList.innerHTML = (bonosV2 || []).length > 0 ? bonosV2.map(b => {
-            const isActive = b.status === 'active' && b.sessions_used < b.total_sessions;
-            const modeTag = b.accounting_mode === 'legacy_on_consumption' ? 'LEGACY' : 'CONSUMO';
+        const bSearch = (document.getElementById('bonusSearchInput')?.value || '').toLowerCase().trim();
+        const bProd = document.getElementById('bonusFilterProduct')?.value || 'all';
+        const bStatus = document.getElementById('bonusFilterStatus')?.value || 'all';
+
+        const filteredBonos = (bonosV2 || []).filter(b => {
+            const matchSearch = !bSearch || (b.label || '').toLowerCase().includes(bSearch) || (b.assignment_note || '').toLowerCase().includes(bSearch);
+            const matchProd = bProd === 'all'
+                || (bProd === 'legacy' && !b.product_code)
+                || b.product_code === bProd;
+            const matchStatus = bStatus === 'all'
+                || b.status === bStatus
+                || b.payment_status === bStatus;
+            return matchSearch && matchProd && matchStatus;
+        });
+
+        els.bonosList.innerHTML = filteredBonos.length > 0 ? filteredBonos.map(b => {
+            const lost = Number(b.sessions_lost || 0);
+            const used = Number(b.sessions_used || 0);
+            const total = Number(b.total_sessions || 0);
+            const remaining = Math.max(total - used - lost, 0);
+            const isActive = b.status === 'active' && remaining > 0;
+            const hasAccount = Boolean(b.owner_user_id);
+            const accountBadge = hasAccount
+                ? '<span class="person-badge person-badge--account">CON CUENTA</span>'
+                : (b.holder_guest_id ? '<span class="person-badge person-badge--manual">SIN CUENTA</span>' : '');
+            const payStatus = (b.payment_status || 'paid').toUpperCase();
+            const isCatalog = Boolean(b.product_code);
+            const prodObj = isCatalog ? getProduct(b.product_code) : null;
+            const modeTag = isCatalog ? (prodObj?.kind === 'plan' ? 'PLAN' : 'BONO') : 'LEGACY';
+            const safeLabel = escapeHTML(b.label).replace(/'/g, "\\'");
+
             return `
-            <tr style="opacity: ${isActive ? '1' : '0.6'};">
-                <td data-label="Grupo / Titular" style="font-weight:bold; color:var(--gold);">${escapeHTML(b.label)} <span style="font-size:0.65rem; color:var(--text-muted);">(${b.players || 1} pax · ${modeTag})</span></td>
-                <td data-label="Sesiones" style="font-family:monospace; font-weight:bold; color:${isActive ? 'var(--bronze-light)' : '#888'};">${b.sessions_used} / ${b.total_sessions}</td>
-                <td data-label="Precio Total">${Number(b.price_total || 0).toFixed(2)} € <span style="font-size:0.7rem; color:var(--bronze-light);">(${Number(b.price_per_session || 0).toFixed(2)}€/s)</span></td>
+            <tr style="opacity: ${isActive ? '1' : '0.68'};">
+                <td data-label="Titular / Producto" style="font-weight:bold; color:var(--gold);">
+                    ${escapeHTML(b.label)} ${accountBadge}
+                    <div style="font-size:0.65rem; color:var(--text-muted); font-weight:normal;">${b.players || 1} tit. · ${modeTag}${prodObj ? ' · ' + escapeHTML(prodObj.allowedDaysLabel) : ''}</div>
+                </td>
+                <td data-label="Asistencias" style="font-family:monospace; font-weight:bold; color:${isActive ? 'var(--bronze-light)' : '#888'};">
+                    ${used} / ${total} <span style="font-size:0.68rem; color:var(--text-muted);">(${remaining} disp.${lost > 0 ? ', ' + lost + ' perd.' : ''})</span>
+                </td>
+                <td data-label="Precio / Pago">
+                    ${Number(b.price_total || 0).toFixed(2)} €
+                    <div style="font-size:0.65rem; color:${payStatus === 'PENDING' ? 'var(--gold)' : payStatus === 'FREE' ? '#81c784' : 'var(--bronze-light)'};">${escapeHTML(payStatus)}</div>
+                </td>
                 <td data-label="Estado"><span class="sec-type-badge ${isActive ? 'sec-type-badge--grupo' : 'sec-type-badge--individual'}">${isActive ? 'ACTIVO' : escapeHTML((b.status || 'AGOTADO').toUpperCase())}</span></td>
                 <td data-label="Acciones">
-                    ${isActive ? `<button class="btn btn--outline btn--sm" style="border-color:var(--gold); color:var(--gold); margin-right:5px;" onclick="adminConsumeBonus('${escapeHTML(b.id)}', '${escapeHTML(b.label).replace(/'/g, "\\'")}')">+1 Ses.</button>` : ''}
-                    <button class="btn btn--outline btn--sm" onclick="adminShowBonusHistory('${escapeHTML(b.id)}', '${escapeHTML(b.label).replace(/'/g, "\\'")}')">Historial</button>
+                    ${isActive && isCatalog ? `<button class="btn btn--outline btn--sm" style="border-color:var(--gold); color:var(--gold); margin-right:4px;" onclick="adminConsumeCatalogProduct('${escapeHTML(b.id)}', '${escapeHTML(b.product_code)}', '${safeLabel}')">+1 Asist.</button>` : ''}
+                    ${isActive && !isCatalog ? `<button class="btn btn--outline btn--sm" style="border-color:var(--gold); color:var(--gold); margin-right:4px;" onclick="adminConsumeBonus('${escapeHTML(b.id)}', '${safeLabel}')">+1 Ses.</button>` : ''}
+                    ${isCatalog && prodObj?.kind === 'plan' ? `<button class="btn btn--outline btn--sm" style="border-color:rgba(76,175,80,0.45); color:#81c784; margin-right:4px;" onclick="adminChargeAdditionalParticipant('${escapeHTML(b.id)}', '${escapeHTML(b.product_code)}', '${safeLabel}')">+10€ Adic.</button>` : ''}
+                    <button class="btn btn--outline btn--sm" onclick="adminShowBonusHistory('${escapeHTML(b.id)}', '${safeLabel}')">Historial</button>
                 </td>
             </tr>`;
-        }).join('') : '<tr><td colspan="5">No hay bonos.</td></tr>';
+        }).join('') : '<tr><td colspan="5">No hay planes o bonos que coincidan con el filtro.</td></tr>';
     }
 };

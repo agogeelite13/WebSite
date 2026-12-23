@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Oswald:wght@400;600;700&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="styles.css?v=141">
+    <link rel="stylesheet" href="styles.css?v=144">
     <link rel="stylesheet" href="layout-system.css?v=116">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://unpkg.com/html5-qrcode"></script>
@@ -361,17 +361,49 @@
                         </table>
                     </div>
 
-                    <!-- Bonos Table -->
+                    <!-- Bonos y Planes Table (Gestión completa con personas sin cuenta) -->
                     <div id="secBonosWrap" class="sec-table-wrap hidden">
-                        <div class="sec-header-actions" style="margin-bottom: 15px; justify-content: flex-end;">
-                            <button id="addBonoBtn" class="btn btn--primary btn--sm" style="background:var(--gold); color:#000; font-weight:bold;">CREAR NUEVO BONO</button>
+                        <div class="sec-header-actions" style="margin-bottom: 12px; justify-content: flex-end; flex-wrap: wrap;">
+                            <button type="button" id="addManualPersonBtn" class="btn btn--outline btn--sm" style="border-color:rgba(212,175,55,0.45); color:var(--gold);">+ AÑADIR PERSONA</button>
+                            <button type="button" id="assignProductBtn" class="btn btn--primary btn--sm" style="background:var(--gold); color:#000; font-weight:bold;">+ ASIGNAR PLAN / BONO</button>
+                            <button type="button" id="addBonoBtn" class="btn btn--outline btn--sm">BONO LEGACY</button>
                         </div>
+
+                        <div class="sec-filters-bar" style="margin-bottom: 12px;">
+                            <input type="text" id="bonusSearchInput" placeholder="Buscar titular, nombre o apellidos..." class="form-input">
+                            <select id="bonusFilterProduct" class="form-input">
+                                <option value="all">TODOS LOS PRODUCTOS</option>
+                                <option value="plan_hoplita">PLAN HOPLITA (25 €)</option>
+                                <option value="plan_legion">PLAN LEGIÓN (32 €)</option>
+                                <option value="bono_agora">BONO ÁGORA (35 €)</option>
+                                <option value="bono_aguila">BONO ÁGUILA (50 €)</option>
+                                <option value="legacy">BONOS LEGACY</option>
+                            </select>
+                            <select id="bonusFilterStatus" class="form-input">
+                                <option value="all">TODOS LOS ESTADOS</option>
+                                <option value="active">ACTIVO</option>
+                                <option value="exhausted">AGOTADO</option>
+                                <option value="pending">PENDIENTE PAGO</option>
+                                <option value="free">GRATUITO</option>
+                                <option value="manual">MANUAL ADMIN</option>
+                            </select>
+                        </div>
+
+                        <!-- Directorio rápido de personas sin cuenta (administrativas) -->
+                        <div id="manualPeopleWrap" style="margin-bottom: 14px; padding: 10px 12px; background: rgba(0,0,0,0.28); border: 1px solid rgba(212,175,55,0.18); border-radius: 8px;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                                <span style="font-size:0.7rem; letter-spacing:1px; color:var(--gold); text-transform:uppercase; font-weight:700;">Personas registradas (sin cuenta)</span>
+                                <span id="manualPeopleCount" style="font-size:0.68rem; color:var(--text-muted);">0</span>
+                            </div>
+                            <div id="manualPeopleList" style="display:flex; flex-wrap:wrap; gap:6px; font-size:0.72rem;"></div>
+                        </div>
+
                         <table class="leaderboard-table">
                             <thead>
                                 <tr>
-                                    <th>GRUPO / TITULAR</th>
-                                    <th>SESIONES</th>
-                                    <th>PRECIO TOTAL</th>
+                                    <th>TITULAR / PRODUCTO</th>
+                                    <th>ASISTENCIAS</th>
+                                    <th>PRECIO / PAGO</th>
                                     <th>ESTADO</th>
                                     <th>ACCIONES</th>
                                 </tr>
@@ -627,6 +659,136 @@
         </div>
     </div>
 
+    <!-- 5. MODAL AÑADIR / EDITAR PERSONA SIN CUENTA (correo opcional) -->
+    <div id="secManualPersonModal" class="modal">
+        <div class="modal__overlay" data-sec-close="secManualPersonModal"></div>
+        <div class="modal__content" style="max-width:460px; width:95vw;">
+            <button type="button" class="modal__close" data-sec-close="secManualPersonModal">&times;</button>
+            <h3 class="modal__title" id="manualPersonModalTitle">AÑADIR PERSONA (SIN CUENTA)</h3>
+            <form id="manualPersonForm" class="auth-form">
+                <input type="hidden" id="manualPersonId">
+                <div class="grid-2">
+                    <div class="form-group">
+                        <label class="form-label">Nombre *</label>
+                        <input type="text" id="mpFirstName" class="form-input" required placeholder="Ej: Carlos">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Apellidos</label>
+                        <input type="text" id="mpLastName" class="form-input" placeholder="Ej: Pérez">
+                    </div>
+                </div>
+                <div class="grid-2">
+                    <div class="form-group">
+                        <label class="form-label">Teléfono (opcional)</label>
+                        <input type="tel" id="mpPhone" class="form-input" placeholder="600 000 000">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Correo (opcional)</label>
+                        <input type="email" id="mpEmail" class="form-input" placeholder="No obligatorio">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Observaciones (opcional)</label>
+                    <textarea id="mpNotes" class="form-input" rows="2" placeholder="Ej: Jugador de grupo sábado"></textarea>
+                </div>
+                <p style="font-size:0.68rem; color:var(--text-muted); margin-bottom:10px;">No se creará cuenta de acceso ni contraseña. Podrás vincularla más adelante si se registra.</p>
+                <button type="submit" class="btn btn--primary btn--full" style="background:var(--gold); color:#000;">GUARDAR PERSONA</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- 6. MODAL ASIGNAR PLAN / BONO DEL CATÁLOGO OFICIAL -->
+    <div id="secAssignProductModal" class="modal">
+        <div class="modal__overlay" data-sec-close="secAssignProductModal"></div>
+        <div class="modal__content" style="max-width:520px; width:95vw; max-height:92vh; overflow-y:auto;">
+            <button type="button" class="modal__close" data-sec-close="secAssignProductModal">&times;</button>
+            <h3 class="modal__title">ASIGNAR PLAN / BONO</h3>
+            <form id="assignProductForm" class="auth-form">
+                <div class="form-group">
+                    <label class="form-label">Producto</label>
+                    <select id="apProductCode" class="form-input" required>
+                        <option value="plan_hoplita">PLAN HOPLITA — 25 € / persona / mes (Lun–Vie, mín. 6)</option>
+                        <option value="plan_legion">PLAN LEGIÓN — 32 € / persona / mes (Sábados, mín. 6)</option>
+                        <option value="bono_agora">BONO ÁGORA — 35 € / 4 partidas (Lun–Sáb, flexible)</option>
+                        <option value="bono_aguila">BONO ÁGUILA — 50 € / 4 partidas (Domingos, flexible)</option>
+                    </select>
+                </div>
+                <div id="apProductConditions" style="font-size:0.72rem; color:var(--bronze-light); background:rgba(212,175,55,0.08); border:1px solid rgba(212,175,55,0.25); border-radius:6px; padding:8px 10px; margin-bottom:10px;"></div>
+
+                <div class="form-group">
+                    <label class="form-label">Titular (persona con o sin cuenta)</label>
+                    <select id="apHolderType" class="form-input" style="margin-bottom:6px;">
+                        <option value="guest">Persona sin cuenta (administrativa)</option>
+                        <option value="user">Usuario registrado (con cuenta)</option>
+                    </select>
+                    <select id="apHolderGuest" class="form-input"></select>
+                    <select id="apHolderUser" class="form-input hidden"></select>
+                </div>
+
+                <div class="grid-2">
+                    <div class="form-group" id="apTitularesWrap">
+                        <label class="form-label">Nº Titulares (mín. 6 planes)</label>
+                        <input type="number" id="apTitularesCount" class="form-input" min="1" value="6">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Fecha de inicio</label>
+                        <input type="date" id="apStartDate" class="form-input" required>
+                    </div>
+                </div>
+
+                <div class="grid-2">
+                    <div class="form-group">
+                        <label class="form-label">Estado del pago</label>
+                        <select id="apPaymentStatus" class="form-input">
+                            <option value="paid">Pagado (contabiliza entrada)</option>
+                            <option value="pending">Pendiente de pago (sin ingreso aún)</option>
+                            <option value="free">Gratuito (0 €, sin ingreso)</option>
+                            <option value="manual">Asignación manual admin</option>
+                        </select>
+                    </div>
+                    <div class="form-group" id="apAccountWrap">
+                        <label class="form-label">Método de pago</label>
+                        <select id="apAccountCode" class="form-input">
+                            <option value="bank">BANCO</option>
+                            <option value="cash">EFECTIVO</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Observaciones (opcional)</label>
+                    <input type="text" id="apNote" class="form-input" placeholder="Ej: Grupo sábado, pago bizum">
+                </div>
+
+                <div style="text-align:center; padding:8px; background:rgba(0,0,0,0.3); border-radius:6px; margin-bottom:10px;">
+                    <span style="font-size:0.72rem; color:var(--text-muted);">TOTAL ASIGNACIÓN:</span>
+                    <strong id="apTotalPreview" style="color:var(--gold); font-size:1rem; margin-left:6px;">0.00 €</strong>
+                </div>
+
+                <button type="submit" class="btn btn--primary btn--full" style="background:var(--gold); color:#000;">CONFIRMAR ASIGNACIÓN</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- 7. MODAL VINCULAR PERSONA SIN CUENTA -> CUENTA REGISTRADA -->
+    <div id="secLinkAccountModal" class="modal">
+        <div class="modal__overlay" data-sec-close="secLinkAccountModal"></div>
+        <div class="modal__content" style="max-width:440px; width:95vw;">
+            <button type="button" class="modal__close" data-sec-close="secLinkAccountModal">&times;</button>
+            <h3 class="modal__title">VINCULAR A CUENTA REGISTRADA</h3>
+            <form id="linkAccountForm" class="auth-form">
+                <input type="hidden" id="linkGuestId">
+                <p id="linkGuestLabel" style="font-size:0.8rem; color:var(--gold); margin-bottom:10px;"></p>
+                <div class="form-group">
+                    <label class="form-label">Cuenta de usuario destino</label>
+                    <select id="linkTargetUser" class="form-input" required></select>
+                </div>
+                <p style="font-size:0.68rem; color:var(--text-muted); margin-bottom:10px;">Se conservarán todos sus planes, bonos, asistencias y pagos sin duplicarlos.</p>
+                <button type="submit" class="btn btn--primary btn--full" style="background:var(--gold); color:#000;">VINCULAR CUENTA</button>
+            </form>
+        </div>
+    </div>
+
     <!-- CONFIG MODAL (ADMIN) -->
     <div id="configModal" class="modal">
         <div class="modal__overlay" id="configModalOverlay"></div>
@@ -664,6 +826,6 @@
         </div>
     </footer>
 
-    <script type="module" src="script.js?v=143"></script>
+    <script type="module" src="script.js?v=144"></script>
 </body>
 </html>

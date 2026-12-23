@@ -179,6 +179,87 @@ export const api = {
         }
         return data || [];
     },
+    async getProductCatalogV2() {
+        const { data, error } = await supabase
+            .from('product_catalog')
+            .select('*')
+            .eq('is_active', true)
+            .order('price', { ascending: true });
+        if (error) {
+            console.warn('Supabase getProductCatalogV2:', error.message);
+            return [];
+        }
+        return data || [];
+    },
+    async getPeopleV2() {
+        const { data, error } = await supabase
+            .from('guests')
+            .select('*')
+            .order('display_name', { ascending: true });
+        if (error) {
+            console.warn('Supabase getPeopleV2:', error.message);
+            return [];
+        }
+        return data || [];
+    },
+    async createManualPersonV2(payload) {
+        const { data, error } = await supabase.rpc('create_manual_person_v2', {
+            p_first_name: payload.firstName,
+            p_last_name: payload.lastName || '',
+            p_phone: payload.phone || null,
+            p_email: payload.email || null,
+            p_notes: payload.notes || null
+        });
+        if (error) console.error('RPC create_manual_person_v2 Error:', error.message);
+        return { data, error };
+    },
+    async updateManualPersonV2(payload) {
+        const { data, error } = await supabase.rpc('update_manual_person_v2', {
+            p_person_id: payload.personId,
+            p_first_name: payload.firstName,
+            p_last_name: payload.lastName || '',
+            p_phone: payload.phone || null,
+            p_email: payload.email || null,
+            p_notes: payload.notes || null
+        });
+        if (error) console.error('RPC update_manual_person_v2 Error:', error.message);
+        return { data, error };
+    },
+    async linkPersonToUserV2(guestId, userId) {
+        const { data, error } = await supabase.rpc('link_person_to_user_v2', {
+            p_guest_id: guestId,
+            p_user_id: userId
+        });
+        if (error) console.error('RPC link_person_to_user_v2 Error:', error.message);
+        return { data, error };
+    },
+    async assignCatalogProductV2(payload) {
+        const { data, error } = await supabase.rpc('assign_catalog_product_v2', {
+            p_product_code: payload.productCode,
+            p_owner_user_id: payload.ownerUserId || null,
+            p_holder_guest_id: payload.holderGuestId || null,
+            p_titulares_count: payload.titularesCount || 1,
+            p_payment_status: payload.paymentStatus || 'paid',
+            p_account_code: payload.accountCode || 'bank',
+            p_start_date: payload.startDate || new Date().toISOString().split('T')[0],
+            p_note: payload.note || null,
+            p_idempotency_key: payload.idempotencyKey || null
+        });
+        if (error) console.error('RPC assign_catalog_product_v2 Error:', error.message);
+        return { data, error };
+    },
+    async consumeCatalogProductV2(payload) {
+        const { data, error } = await supabase.rpc('consume_catalog_product_v2', {
+            p_bonus_id: payload.bonusId,
+            p_match_date: payload.matchDate || new Date().toISOString().split('T')[0],
+            p_registration_id: payload.registrationId || null,
+            p_is_additional: Boolean(payload.isAdditional),
+            p_account_code: payload.accountCode || 'cash',
+            p_note: payload.note || null
+        });
+        if (error) console.error('RPC consume_catalog_product_v2 Error:', error.message);
+        return { data, error };
+    },
     async createAccountTransferV2(fromAccount, toAccount, amount, note = null, date = undefined) {
         const { data, error } = await supabase.rpc('create_account_transfer', {
             p_from_account: fromAccount,

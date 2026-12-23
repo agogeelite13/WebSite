@@ -5807,3 +5807,81 @@ textarea.form-input {
         flex: 1 1 auto;
     }
 }
+
+/* --- COMMERCIAL CATALOG: CLASSICAL GREEK/ROMAN CARDS (v144) --- */
+.plans-grid--catalog {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 20px !important;
+}
+
+.plan-card__crest {
+    width: 48px;
+    height: 48px;
+    margin: 0 auto 12px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.25rem;
+    border: 1px solid rgba(212, 175, 55, 0.45);
+    background: radial-gradient(circle, rgba(212, 175, 55, 0.16), rgba(0, 0, 0, 0.4));
+    color: var(--gold);
+}
+
+.plan-card__kind {
+    display: inline-block;
+    font-size: 0.62rem;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--bronze-light);
+    margin-bottom: 6px;
+}
+
+.plan-card__lore {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    margin: 6px 0 12px;
+    min-height: 36px;
+}
+
+.plan-card--bronze { border-top: 3px solid #cd7f32 !important; }
+.plan-card--gold { border-top: 3px solid var(--gold) !important; }
+.plan-card--stone { border-top: 3px solid #9ea7ad !important; }
+.plan-card--imperial {
+    border-top: 3px solid #b8860b !important;
+    box-shadow: 0 0 24px rgba(184, 134, 11, 0.14);
+}
+
+@media (max-width: 1100px) {
+    .plans-grid--catalog {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+}
+
+@media (max-width: 640px) {
+    .plans-grid--catalog {
+        grid-template-columns: 1fr !important;
+    }
+}
+
+.person-badge {
+    display: inline-block;
+    font-size: 0.58rem;
+    padding: 2px 6px;
+    border-radius: 3px;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    font-weight: 700;
+    margin-left: 4px;
+}
+.person-badge--account {
+    background: rgba(76, 175, 80, 0.16);
+    color: #81c784;
+    border: 1px solid rgba(76, 175, 80, 0.35);
+}
+.person-badge--manual {
+    background: rgba(212, 175, 55, 0.14);
+    color: var(--gold);
+    border: 1px solid rgba(212, 175, 55, 0.35);
+}

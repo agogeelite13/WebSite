@@ -203,8 +203,8 @@ test('regression: secretary mobile card-table CSS and Gastos 6-column alignment'
     assert.equal(adminHtml.includes('<th>PAGO</th>'), true);
     assert.equal(css.includes('.sec-table-wrap > table > tbody > tr > td[data-label]::before'), true);
     assert.equal(css.includes('.sec-detail-table'), true);
-    assert.equal(secSrc.includes('data-label="Grupo / Titular"'), true);
-    assert.equal(secSrc.includes('data-label="Sesiones"'), true);
+    assert.equal(secSrc.includes('data-label="Titular / Producto"'), true);
+    assert.equal(secSrc.includes('data-label="Asistencias"'), true);
 });
 
 test('regression: voiding uses original movement_date and excludes voided/reversal rows from day totals', async () => {

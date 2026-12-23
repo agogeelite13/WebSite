@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Oswald:wght@400;600;700&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=100">
+    <link rel="stylesheet" href="styles.css?v=144">
     <link rel="stylesheet" href="layout-system.css?v=100">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
@@ -239,40 +239,69 @@
                     <span class="section__label">Planes</span>
                     <h2 class="section__title">Tarifas</h2>
                 </header>
-                <div class="plans-grid" role="list">
-                    <article class="plan-card reveal" role="listitem">
-                        <h3 class="plan-card__name">Entre Semana</h3>
+                <div class="plans-grid plans-grid--catalog" role="list">
+                    <article class="plan-card plan-card--bronze reveal" role="listitem">
+                        <div class="plan-card__crest"><i class="fas fa-shield-alt"></i></div>
+                        <span class="plan-card__kind">Plan Mensual</span>
+                        <h3 class="plan-card__name">PLAN HOPLITA</h3>
+                        <p class="plan-card__lore">Disciplina, constancia y pertenencia de lunes a viernes.</p>
                         <div class="plan-card__price"><span class="plan-card__amount">25€</span><span
                                 class="plan-card__period">/ persona / mes</span></div>
                         <ul class="plan-card__features">
-                            <li>4 partidas al mes</li>
-                            <li>Grupo de 8 personas</li>
+                            <li>4 partidas mensuales (1/semana)</li>
                             <li>Lunes a Viernes</li>
+                            <li>Grupo mínimo de 6 titulares</li>
+                            <li>Semanas no acumulables</li>
+                            <li>Adicionales: 10 € / asistencia</li>
                         </ul>
                         <a href="index.html#contact" class="btn btn--secondary">Solicitar información</a>
                     </article>
-                    <article class="plan-card plan-card--featured reveal reveal--delay" role="listitem">
+                    <article class="plan-card plan-card--featured plan-card--gold reveal reveal--delay" role="listitem">
                         <div class="plan-card__badge">Más popular</div>
-                        <h3 class="plan-card__name">Plan Sábados</h3>
+                        <div class="plan-card__crest"><i class="fas fa-flag"></i></div>
+                        <span class="plan-card__kind">Plan Mensual</span>
+                        <h3 class="plan-card__name">PLAN LEGIÓN</h3>
+                        <p class="plan-card__lore">Unidad, fuerza y organización cada sábado.</p>
                         <div class="plan-card__price"><span class="plan-card__amount">32€</span><span
                                 class="plan-card__period">/ persona / mes</span></div>
                         <ul class="plan-card__features">
-                            <li>4 partidas al mes (1/sem)</li>
-                            <li>Grupo de 8 personas</li>
-                            <li>Grupos cerrados</li>
+                            <li>4 partidas mensuales (1/semana)</li>
+                            <li>Exclusivamente Sábados</li>
+                            <li>Grupo mínimo de 6 titulares</li>
+                            <li>Semanas no acumulables</li>
+                            <li>Adicionales: 10 € / asistencia</li>
                         </ul>
                         <a href="index.html#contact" class="btn btn--primary">Solicitar información</a>
                     </article>
-                    <article class="plan-card reveal reveal--delay-2" role="listitem">
-                        <h3 class="plan-card__name">Bono Flexible</h3>
+                    <article class="plan-card plan-card--stone reveal reveal--delay-2" role="listitem">
+                        <div class="plan-card__crest"><i class="fas fa-landmark"></i></div>
+                        <span class="plan-card__kind">Bono Flexible</span>
+                        <h3 class="plan-card__name">BONO ÁGORA</h3>
+                        <p class="plan-card__lore">Libertad de elección entre semana y sábados.</p>
                         <div class="plan-card__price"><span class="plan-card__amount">35€</span><span
                                 class="plan-card__period">/ 4 partidas</span></div>
                         <ul class="plan-card__features">
-                            <li>Uso totalmente libre</li>
-                            <li>Sin obligación semanal</li>
-                            <li>Ahorro vs partidas sueltas</li>
+                            <li>Uso flexible, sin obligación semanal</li>
+                            <li>Lunes a Sábado (no domingos)</li>
+                            <li>Sin grupo mínimo</li>
+                            <li>Se descuenta 1 por asistencia</li>
                         </ul>
                         <a href="index.html#contact" class="btn btn--secondary">Solicitar información</a>
+                    </article>
+                    <article class="plan-card plan-card--imperial reveal reveal--delay-2" role="listitem">
+                        <div class="plan-card__crest"><i class="fas fa-feather-alt"></i></div>
+                        <span class="plan-card__kind">Bono Flexible</span>
+                        <h3 class="plan-card__name">BONO ÁGUILA</h3>
+                        <p class="plan-card__lore">Identidad, prestigio y pertenencia dominical.</p>
+                        <div class="plan-card__price"><span class="plan-card__amount">50€</span><span
+                                class="plan-card__period">/ 4 partidas</span></div>
+                        <ul class="plan-card__features">
+                            <li>Uso flexible, sin obligación semanal</li>
+                            <li>Exclusivamente Domingos</li>
+                            <li>Sin grupo mínimo</li>
+                            <li>Se descuenta 1 por asistencia</li>
+                        </ul>
+                        <a href="index.html#contact" class="btn btn--primary">Solicitar información</a>
                     </article>
                 </div>
                 <!-- Alquiler Privado -->
@@ -394,6 +423,6 @@
         </div>
     </div>
 
-    <script type="module" src="script.js?v=143"></script>
+    <script type="module" src="script.js?v=144"></script>
 </body>
 </html>
