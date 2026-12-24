@@ -5891,3 +5891,89 @@ textarea.form-input {
     grid-template-columns: minmax(280px, 480px) !important;
     justify-content: center;
 }
+
+/* Official 12-point Reglamento styling (v146) */
+.rules-group-title {
+    font-family: var(--font-display, 'Oswald', sans-serif);
+    font-size: 1.05rem;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--gold);
+    margin: 34px 0 14px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid rgba(212, 175, 55, 0.25);
+}
+
+.rules-grid--reglamento {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 16px !important;
+}
+
+.rule-card--reglamento {
+    border-left: 3px solid var(--blood, #b71c1c) !important;
+    padding: 20px 22px !important;
+}
+
+.rule-card--reglamento h3 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+    color: var(--white);
+}
+
+.rule-num {
+    color: var(--blood-light, #e53935);
+    font-family: monospace;
+    font-size: 0.95rem;
+    font-weight: 700;
+}
+
+.rule-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.rule-list li {
+    position: relative;
+    padding-left: 14px;
+    font-size: 0.88rem;
+    line-height: 1.5;
+    color: var(--text-muted, #cfcfcf);
+}
+
+.rule-list li::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 9px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--blood-light, #e53935);
+}
+
+.rules-closing {
+    text-align: center;
+    margin-top: 32px;
+    padding: 18px 16px;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    font-size: 0.92rem;
+    line-height: 1.7;
+    color: var(--white);
+}
+
+.rules-closing strong {
+    color: var(--blood-light, #e53935);
+    letter-spacing: 0.5px;
+}
+
+@media (max-width: 768px) {
+    .rules-grid--reglamento {
+        grid-template-columns: 1fr !important;
+    }
+}
