@@ -143,7 +143,6 @@ const updateUI = async () => {
             renderActiveMission();
             renderVoting();
             setupVotingListeners();
-        } else if (path.includes('logistica.html')) {
             const allUsers = await api.getUsers();
             profile.renderClanView(userProfile, clans, allUsers, {
                 leaderboardId: 'clanLeaderboardBody',
@@ -213,8 +212,8 @@ const updateUI = async () => {
             els.userRankBadge.dataset.rank = rank.toLowerCase();
         }
 
-        // Leaderboard (only if in index or logistica)
-        if (path.includes('index.html') || path === '/' || path.includes('logistica.html')) {
+        // Leaderboard (only if in index or operaciones)
+        if (path.includes('index.html') || path === '/' || path.includes('operaciones.html')) {
             const allUsers = await api.getUsers();
             profile.renderClanView(userProfile, clans, allUsers, {
                 leaderboardId: 'clanLeaderboardBody',

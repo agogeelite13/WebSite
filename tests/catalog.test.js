@@ -78,12 +78,17 @@ test('payment statuses separate paid, pending, free, and manual accounting', () 
     assert.equal(manual.createsPendingObligation, false);
 });
 
-test('operaciones.html public prices match COMMERCIAL_CATALOG and Migration 11 revokes anon', () => {
-    const opHtml = fs.readFileSync(new URL('../operaciones.html', import.meta.url), 'utf8');
+test('logistica.html public prices match COMMERCIAL_CATALOG and Migration 11 revokes anon', () => {
+    const loHtml = fs.readFileSync(new URL('../logistica.html', import.meta.url), 'utf8');
     for (const p of Object.values(COMMERCIAL_CATALOG)) {
-        assert.equal(opHtml.includes(p.name), true, `missing ${p.name}`);
-        assert.equal(opHtml.includes(`${p.price}€`), true, `missing ${p.price}€`);
+        assert.equal(loHtml.includes(p.name), true, `missing ${p.name}`);
+        assert.equal(loHtml.includes(`${p.price}€`), true, `missing ${p.price}€`);
     }
+    const opHtml = fs.readFileSync(new URL('../operaciones.html', import.meta.url), 'utf8');
+    assert.equal(opHtml.includes('id="rules"'), true);
+    assert.equal(opHtml.includes('id="leaderboard"'), true);
+    assert.equal(loHtml.includes('id="games"'), true);
+    assert.equal(loHtml.includes('id="tarifas"'), true);
     const sql = fs.readFileSync(new URL('../supabase/migrations/20261223_11_commercial_catalog_and_manual_people.sql', import.meta.url), 'utf8');
     assert.equal(sql.includes('create_manual_person_v2'), true);
     assert.equal(sql.includes('link_person_to_user_v2'), true);
