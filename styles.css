@@ -5885,3 +5885,9 @@ textarea.form-input {
     color: var(--gold);
     border: 1px solid rgba(212, 175, 55, 0.35);
 }
+
+/* Single centered rental card (v145) */
+.equip-grid--single {
+    grid-template-columns: minmax(280px, 480px) !important;
+    justify-content: center;
+}

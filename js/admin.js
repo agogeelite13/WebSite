@@ -59,7 +59,7 @@ export const updateAdminDashboard = async (api, nextSundayKey) => {
     if (enrolledIdentifiers.length === 0) {
         adminEnrollList.innerHTML = '<p style="padding:15px;color:#666;font-size:0.8rem;">Nadie inscrito todavía.</p>';
     } else {
-        const gearMap = { own: 'PROPIA', complete: 'COMPLETO', replica: 'RÉPLICA', basic: 'BÁSICO' };
+        const gearMap = { own: 'PROPIA', complete: 'COMPLETO', replica: 'COMPLETO', basic: 'COMPLETO' };
         adminEnrollList.innerHTML = enrolledIdentifiers.map(entry => {
             const u = entry.is_guest
                 ? { callsign: entry.guest_name, name: entry.guest_name, gear: entry.gear }

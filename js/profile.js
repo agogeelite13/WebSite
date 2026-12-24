@@ -101,9 +101,9 @@ export const updateProfileView = (userProfile, userLogs = []) => {
 
     const gearMap = {
         'own': 'PROPIA',
-        'complete': 'COMPLETO (25€)',
-        'replica': 'RÉPLICA (20€)',
-        'basic': 'BÁSICO (5€)'
+        'complete': 'ALQUILER COMPLETO (25€)',
+        'replica': 'ALQUILER COMPLETO (25€)',
+        'basic': 'ALQUILER COMPLETO (25€)'
     };
     if (elements.profGear) elements.profGear.textContent = gearMap[userProfile.gear] || 'PROPIA';
     if (elements.profClan) elements.profClan.textContent = userProfile.clan || 'SIN CLAN';
